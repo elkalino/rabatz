@@ -756,7 +756,7 @@ class Tutorial {
       ['HOL EIN GEGENMITTEL: DRAHTZANGE (LOBBY), STAHLHELM (KÜCHE), BRECHEISEN (SPA) ODER MINENSUCHER (SUITE).', () => p.anti || p.stats.saved > 0],
       ['FINDE DIE REISETASCHE. OHNE SIE TRÄGST DU NUR EIN BEUTESTÜCK.', () => p.bag],
       ['BRUNO KOMMT! ' + k('E', 'HAUEN') + ' = SCHLAGEN, ' + k('Q', 'WÄHLEN') + ' = AUSWEICHEN. 5 TREFFER = K. O.', () => p.stats.ko > 0],
-      ['SAMMLE ALLE 4 BEUTESTÜCKE. GRÜNER PUNKT AUF DEM PLAN: RAUM FERTIG DURCHSUCHT.', () => p.complete],
+      ['SAMMLE ALLE 4 BEUTESTÜCKE. GRÜN AUF DER KARTE: RAUM FERTIG DURCHSUCHT.', () => p.complete],
       ['ALLES DA! GEH IN DER LOBBY DURCH DAS TOR ZUR SEILBAHN.', () => false]
     ];
   }
@@ -1256,29 +1256,46 @@ function renderPanel(g, p, oy, T) {
   /* Fallen */
   TRAPS.forEach((t, i) => { const x = 4 + i * 16, on = p.sel === i, has = p.stock[i] > 0; q.r(x, 68, 16, 19, on ? '#ffce4a' : '#1a1f42'); q.r(x + 1, 69, 14, 17, on ? '#3a3566' : '#252b56'); c.globalAlpha = has ? 1 : .3; icon(c, t, VW + x + 3, oy + 70); text(c, '×' + p.stock[i], VW + x + 8, oy + 80, on ? '#fff6e0' : '#a8b0d8', .5); c.globalAlpha = 1; });
 }
-/* Bauplan: Räume Wand an Wand mit Kennbuchstaben, Türen als gelbe Lücken */
+/* Minikarte: nur die aktuelle Etage, dafür groß */
 function renderPlan(g, p, oy, T) {
-  const c = ctx, q = new Brush(c, VW, oy), M = g.map, two = M.floors > 1, fw = two ? 43 : 86;
-  const cw = Math.min(18, Math.floor((fw - 2) / M.cols)), ch = Math.min(12, Math.floor(28 / M.rowsN)), line = '#a8c8ff';
-  q.r(1, 0, W - VW - 1, 38, '#17326c'); for (let x = 5; x < 88; x += 6) q.r(x, 0, 1, 38, '#1c3a7a'); for (let y = 4; y < 38; y += 6) q.r(1, y, 87, 1, '#1c3a7a');
-  const px = r => 2 + r.f * 43 + Math.floor((fw - 1 - cw * M.cols) / 2) + r.cx * cw, py = r => 8 + Math.floor((28 - ch * M.rowsN) / 2) + r.cy * ch;
-  if (two) { text(c, 'ERDGESCH.', VW + 23, oy + 2, line, .5); text(c, '1. STOCK', VW + 66, oy + 2, line, .5); q.r(44, 1, 1, 36, '#4a6ab0'); } else text(c, 'BAUPLAN', VW + 44, oy + 2, line, .5);
-  for (const r of M.rooms) {
-    const x = px(r), y = py(r), col = ROOMS[r.type].map, seen = p.visited.has(r.id), here = r.id === p.room;
-    q.r(x, y, cw + 1, ch + 1, line); q.r(x + 1, y + 1, cw - 1, ch - 1, here ? shade(col, .35) : seen ? shade(col, -.15) : shade(col, -.62));
+  const c = ctx, q = new Brush(c, VW, oy), M = g.map, o = g.other(p), f = M.rooms[p.room].f, fo = M.rooms[o.room].f;
+  q.r(1, 0, W - VW - 1, 38, '#101a40');
+  text(c, M.floors > 1 ? (f ? '1. STOCK' : 'ERDGESCHOSS') : 'BAUPLAN', VW + 4, oy + 2, '#c8d8ff');
+  if (fo !== f) text(c, o.name + (fo > f ? ' ^' : ' _'), W - 3, oy + 2, PCOL[o.i], 1);   // Gegner auf der anderen Etage
+  drawFloor(g, p, f, VW + 2, oy + 9, 85, 28, T, 1);
+}
+/* Eine Etage: Dunkel = unbekannt, Blau = besucht, Grün = durchsucht, Gelb = Seilbahn, Spielerfarbe = Figur im Raum */
+function drawFloor(g, p, f, x0, y0, w, h, T, k, known = true) {
+  const c = ctx, q = new Brush(c), M = g.map, rooms = M.rooms.filter(r => r.f === f);
+  const cols = Math.max(...rooms.map(r => r.cx)) + 1, rows = Math.max(...rooms.map(r => r.cy)) + 1;
+  const cw = Math.min(24 * k, Math.floor(w / cols)), ch = Math.min(13 * k, Math.floor(h / rows)), gap = 2 * k;
+  const ox = x0 + Math.floor((w - cw * cols + gap) / 2), oy = y0 + Math.floor((h - ch * rows + gap) / 2), px = r => ox + r.cx * cw, py = r => oy + r.cy * ch, bw = cw - gap, bh = ch - gap;
+  for (const e of M.edges) if (e.kind === 'door') { const a = M.rooms[e.a], b = M.rooms[e.b]; if (a.f !== f) continue; if (a.cy === b.cy) q.r(px(b) - gap, py(b) + (bh >> 1) - k, gap, 3 * k, '#fff0b0'); else q.r(px(b) + (bw >> 1) - 2 * k, py(b) - gap, 4 * k, gap, '#fff0b0'); }
+  for (const r of rooms) {
+    const x = px(r), y = py(r), here = g.p.filter(o => o.room === r.id), done = known && r.furn.every(m => p.searched.has(m.id)), seen = known && p.visited.has(r.id);
+    let bg = done ? '#2f8a50' : seen ? '#4a68b8' : '#26305c', fg = seen ? '#ffffff' : '#a8b8e8';
+    if (r.exit) { bg = p.complete && Math.floor(T * 4) % 2 ? '#ffffff' : '#ffce4a'; fg = INK; }
+    q.r(x, y, bw, bh, bg);
+    if (here.length) {                                  // Figuren: Raum in Spielerfarbe, eigener Raum mit blinkendem weißen Rand
+      here.forEach((o, i) => q.r(x + i * (bw >> 1), y, here.length > 1 ? bw >> 1 : bw, bh, o.i ? '#ff6a58' : '#3ae0d0')); fg = INK;
+      if (here.includes(p) && Math.floor(T * 4) % 3) { q.r(x - 1, y - 1, bw + 2, 1, '#fff'); q.r(x - 1, y + bh, bw + 2, 1, '#fff'); q.r(x - 1, y, 1, bh, '#fff'); q.r(x + bw, y, 1, bh, '#fff'); }
+    }
+    const up = r.doors.find(d => d.dir === 'up' || d.dir === 'down'), lift = r.doors.some(d => d.dir === 'lift'), mark = up || lift, ty = y + Math.floor((bh - 5 * k) / 2);
+    text(c, r.type, mark ? x + 2 : x + bw / 2 + .5, ty, fg, mark ? 0 : .5, k);
+    if (up) text(c, up.dir === 'up' ? '^' : '_', x + bw - 2, ty, fg, 1, k);        // Treppe hoch / runter
+    else if (lift) { q.r(x + bw - 6 * k, ty, 4 * k, 5 * k, fg); q.r(x + bw - 5 * k, ty + k, 2 * k, 3 * k, '#5ad0ff'); }   // Speiseaufzug
   }
-  /* Aufenthaltsräume in Spielerfarbe rahmen, eigener Rahmen blinkt */
-  for (const o of [g.other(p), p]) { const r = M.rooms[o.room], x = px(r), y = py(r), f = o === p && Math.floor(T * 4) % 3 === 0 ? '#ffffff' : o.i ? '#ff6a58' : '#3affea'; q.r(x, y, cw + 1, 1, f); q.r(x, y + ch, cw + 1, 1, f); q.r(x, y, 1, ch + 1, f); q.r(x + cw, y, 1, ch + 1, f); }
-  for (const e of M.edges) if (e.kind === 'door') { const a = M.rooms[e.a], b = M.rooms[e.b]; if (a.cy === b.cy) q.r(px(b), py(b) + (ch >> 1) - 1, 1, 3, '#ffce4a'); else q.r(px(b) + (cw >> 1) - 1, py(b), 3, 1, '#ffce4a'); }
-  for (const r of M.rooms) {
-    const x = px(r), y = py(r), seen = p.visited.has(r.id);
-    if (r.exit) { const f = Math.floor(T * 3) % 2 && p.complete ? '#ffffff' : '#ff5a50'; for (const [i, j] of [[0, 0], [cw, 0], [0, ch], [cw, ch]]) { q.r(x + i - (i ? 1 : 0), y + j, 2, 1, f); q.r(x + i, y + j - (j ? 1 : 0), 1, 2, f); } }
-    text(c, r.type, VW + x + (cw >> 1) + 1, oy + y + (ch > 9 ? 3 : 2), seen ? INK : '#c8d8ff', .5);
-    if (r.doors.some(d => d.dir === 'up' || d.dir === 'down')) q.r(x + cw - 1, y + 1, 1, 2, '#ffffff');
-    if (r.doors.some(d => d.dir === 'lift')) q.r(x + 1, y + 1, 1, 2, '#5ad0ff');
-    if (r.furn.every(f => p.searched.has(f.id))) q.r(x + 1, y + ch - 2, 1, 2, '#6aff6a');
-  }
-  if (cw > 9) for (const o of [g.other(p), p]) { const r = M.rooms[o.room]; if (o !== p || Math.floor(T * 5) % 4) { const x = px(r) + (o.i ? cw - 3 : 1), y = py(r) + ch - 3; q.r(x, y, 3, 3, INK); q.r(x + (o.i ? 1 : 0), y + 1, 2, 2, o.i ? '#ff8a7c' : '#6afff0'); } }
+}
+/* Gesamtplan (Pausenmenü) */
+function renderFullPlan(g, T) {
+  const q = new Brush(ctx), two = g.map.floors > 1, known = g.mode !== 'duo';
+  q.r(0, 0, W, H, '#101a40'); text(ctx, 'BAUPLAN', 160, 8, '#ffce4a', .5, 2, true);
+  for (let f = 0; f < g.map.floors; f++) { const x = two ? 6 + f * 158 : 40, w = two ? 150 : 240; text(ctx, f ? '1. STOCK' : 'ERDGESCHOSS', x + w / 2, 25, '#c8d8ff', .5); drawFloor(g, g.p[0], f, x, 34, w, 80, T, 2, known); }
+  const box = (x, y, col, s) => { q.r(x, y - 1, 9, 7, col); text(ctx, s, x + 12, y, '#dfe6ff'); };
+  box(10, 121, '#3ae0d0', 'PIP'); box(42, 121, '#ff6a58', 'BRUNO'); box(84, 121, '#ffce4a', 'SEILBAHN'); q.r(136, 122, 9, 3, '#fff0b0'); text(ctx, 'TÜR', 148, 121, '#dfe6ff');
+  if (known) { box(170, 121, '#4a68b8', 'BESUCHT'); box(218, 121, '#2f8a50', 'FERTIG DURCHSUCHT'); }
+  text(ctx, '^', 10, 131, '#fff'); text(ctx, '_', 18, 131, '#fff'); text(ctx, 'TREPPE', 27, 131, '#dfe6ff'); q.r(62, 131, 4, 5, '#fff'); q.r(63, 132, 2, 3, '#5ad0ff'); text(ctx, 'SPEISEAUFZUG', 70, 131, '#dfe6ff');
+  text(ctx, 'L LOBBY   K KÜCHE   B BIBLIOTHEK   S SPA   U SUITE   W WEINKELLER   G WINTERGARTEN', 160, 143, '#a8b8e8', .5);
 }
 function renderGame(g, T) {
   ctx.fillStyle = '#0a0818'; ctx.fillRect(0, 0, W, H);
@@ -1328,7 +1345,7 @@ function logo(y) {
 const DIFF = ['LEICHT', 'MITTEL', 'SCHWER'];
 const UI = {
   screen: 'title', i: 0, items: [], touch: matchMedia('(pointer:coarse)').matches, mode: 'cpu', diff: 1, level: 0, game: null, record: false, T: 0, page: 0,
-  go(s, i = 0) { this.screen = s; this.i = i; this.build(); Sound.mode = s === 'play' ? 'play' : s === 'pause' ? 'pause' : 'menu'; layout(); },
+  go(s, i = 0) { this.screen = s; this.i = i; this.build(); Sound.mode = s === 'play' ? 'play' : s === 'pause' || s === 'plan' ? 'pause' : 'menu'; layout(); },
   build() {
     const list = (names, y, gap = 17, w = 132) => names.map(([label, act], k) => ({ label, act, x: 160 - w / 2, y: y + k * gap, w, h: 14 })), snd = () => [Sound.muted ? 'TON: AUS' : 'TON: AN', () => { Sound.toggle(); this.build(); }];
     this.items = {
@@ -1338,7 +1355,8 @@ const UI = {
       levels: () => [...LEVELS.map((L, k) => ({ level: k, x: 10 + (k % 3) * 101, y: 32 + (k / 3 | 0) * 58, w: 97, h: 54, act: () => { this.level = k; this.start(this.mode, k); } })), { label: 'ZURÜCK', x: 110, y: 154, w: 100, h: 14, act: () => this.go(this.mode === 'cpu' ? 'diff' : 'menu') }],
       help: () => [{ label: this.page < 2 ? 'WEITER' : 'FERTIG', x: 110, y: 160, w: 100, h: 14, act: () => { if (this.page < 2) { this.page++; this.build(); } else this.go('menu'); } }],
       play: () => [],
-      pause: () => list([['WEITERSPIELEN', () => this.go('play')], ['NEU STARTEN', () => this.start(this.game.mode, this.game.level)], snd(), ['HAUPTMENÜ', () => this.go('menu')]], 72),
+      plan: () => [{ label: 'ZURÜCK', x: 110, y: 158, w: 100, h: 14, act: () => this.go('pause', 1) }],
+      pause: () => list([['WEITERSPIELEN', () => this.go('play')], ['BAUPLAN', () => this.go('plan')], ['NEU STARTEN', () => this.start(this.game.mode, this.game.level)], snd(), ['HAUPTMENÜ', () => this.go('menu')]], 72),
       result: () => { const g = this.game, more = g.mode !== 'train' && g.level < 5; const l = [['REVANCHE', () => this.start(g.mode, g.level)], ...(more ? [['NÄCHSTES LEVEL', () => { this.level = g.level + 1; this.start(g.mode, this.level); }]] : []), ['HAUPTMENÜ', () => this.go('menu')]]; const w = more ? 92 : 110, gap = 6, x0 = 160 - (l.length * (w + gap) - gap) / 2; return l.map(([label, act], k) => ({ label, act, x: x0 + k * (w + gap), y: 161, w, h: 14 })); }
     }[this.screen]();
     this.i = clamp(this.i, 0, Math.max(0, this.items.length - 1));
@@ -1357,7 +1375,7 @@ const UI = {
     this.items.forEach((b, k) => { if (k === this.i) return; const ex = b.x + b.w / 2 - ax, ey = b.y + b.h / 2 - ay, f = ex * dx + ey * dy; if (f < 4) return; const d = f + 2 * Math.abs(dx ? ey : ex); if (d < bd) { bd = d; best = k; } });
     if (best < 0 && dy) best = dy > 0 ? 0 : n - 1; if (best >= 0) this.i = best;
   },
-  back() { ({ menu: () => this.go('title'), diff: () => this.go('menu', 1), levels: () => this.go(this.mode === 'cpu' ? 'diff' : 'menu'), help: () => this.go('menu'), play: () => { if (!this.game.over) this.go('pause'); }, pause: () => this.go('play'), result: () => this.go('menu') }[this.screen] || (() => {}))(); },
+  back() { ({ menu: () => this.go('title'), diff: () => this.go('menu', 1), levels: () => this.go(this.mode === 'cpu' ? 'diff' : 'menu'), help: () => this.go('menu'), play: () => { if (!this.game.over) this.go('pause'); }, pause: () => this.go('play'), plan: () => this.go('pause', 1), result: () => this.go('menu') }[this.screen] || (() => {}))(); },
   drawItems() {
     const q = new Brush(ctx);
     this.items.forEach((it, k) => { if (it.hidden || it.level !== undefined) return; const on = k === this.i; q.r(it.x - 1, it.y - 1, it.w + 2, it.h + 2, INK); q.b(it.x, it.y, it.w, it.h, on ? '#c23f4e' : '#2a3468'); text(ctx, it.label, it.x + it.w / 2, it.y + 5, on ? '#fff6e0' : '#c8d2f4', .5); if (on) { const b = Math.floor(this.T * 4) % 2; text(ctx, '>', it.x + 5 + b, it.y + 5, '#ffce4a'); text(ctx, '<', it.x + it.w - 8 - b, it.y + 5, '#ffce4a'); } });
@@ -1377,6 +1395,7 @@ const UI = {
       case 'help': this.drawHelp(q); this.drawItems(); break;
       case 'play': renderGame(g, T); if (g.over) { const w = g.over.winner; q.r(0, 76, W, 30, '#17122bee'); text(ctx, w ? w.name + ' ENTKOMMT!' : 'DIE LETZTE SEILBAHN IST WEG!', 160, 86, '#ffce4a', .5, 2, true); } break;
       case 'pause': renderGame(g, T); ctx.fillStyle = 'rgba(12,14,40,.72)'; ctx.fillRect(0, 0, W, H); text(ctx, 'PAUSE', 160, 40, '#ffce4a', .5, 4, true); this.drawItems(); break;
+      case 'plan': renderFullPlan(g, T); this.drawItems(); break;
       case 'result': this.drawResult(q); this.drawItems(); break;
     }
   },
@@ -1392,7 +1411,7 @@ const UI = {
       TRAPS.forEach((k, i) => { const y = 28 + i * 21; icon(ctx, k, 16, y + 2); t(TRAP_NAME[k], 32, y, '#ffce4a'); t(D[k][0], 32, y + 9); const a = ANTI_FOR[k]; if (a) { icon(ctx, a, 212, y + 2); t(ANTI_NAME[a], 228, y, '#a8f0e6'); t('LIEGT IN: ' + D[k][1], 228, y + 9, '#a8b8e8'); } else t('KEIN GEGENMITTEL - RAUS DA!', 212, y + 4, '#ff9a94'); });
       t('DU TRÄGST NUR EIN GEGENMITTEL. ES WIRKT EINMAL UND VON SELBST.', 16, 136); t('FALLEN TREFFEN AUCH DICH. MERK DIR, WO DEINE LIEGEN!', 16, 146);
     } else {
-      h('KAMPF UND HOTEL'); ['SEID IHR IM SELBEN RAUM, BEGINNT DIE KISSENSCHLACHT.', 'FÜNF TREFFER SCHICKEN DEN GEGNER K. O.', 'KEIN SUCHEN, KEINE FALLEN - ABER FLUCHT DURCH TÜREN GEHT.', '', 'TREPPEN VERBINDEN DIE ETAGEN (WEISSER PUNKT AUF DEM PLAN).', 'DER SPEISEAUFZUG IST EINE ABKÜRZUNG (BLAUER PUNKT).', 'BEI STROMAUSFALL SIEHST DU NUR DEINE NÄCHSTE UMGEBUNG.', 'BAUPLAN OBEN RECHTS: GELBE LÜCKEN SIND TÜREN.', 'L LOBBY (SEILBAHN), K KÜCHE, B BIBLIOTHEK, S SPA, U SUITE,', 'W WEINKELLER, G WINTERGARTEN.'].forEach((s, i) => t(s, 24, 28 + i * 10));
+      h('KAMPF UND HOTEL'); ['SEID IHR IM SELBEN RAUM, BEGINNT DIE KISSENSCHLACHT.', 'FÜNF TREFFER SCHICKEN DEN GEGNER K. O.', 'KEIN SUCHEN, KEINE FALLEN - ABER FLUCHT DURCH TÜREN GEHT.', '', 'TREPPEN VERBINDEN DIE ETAGEN (PFEIL AUF DER KARTE).', 'DER SPEISEAUFZUG IST EINE ABKÜRZUNG.', 'BEI STROMAUSFALL SIEHST DU NUR DEINE NÄCHSTE UMGEBUNG.', 'KARTE: GELB = SEILBAHN, BLAU = BESUCHT, GRÜN = DURCHSUCHT.', 'SIE ZEIGT DEINE ETAGE. DER GESAMTE BAUPLAN MIT LEGENDE', 'STEHT IM PAUSENMENÜ (ESC).'].forEach((s, i) => t(s, 24, 28 + i * 10));
       drawFigure(ctx, figure(0, 'punch', Math.floor(this.T * 3) % 3), 250, 157, 1); drawFigure(ctx, figure(1, Math.floor(this.T * 3) % 3 === 1 ? 'flinch' : 'idle', 0), 274, 157, -1);
     }
   },
