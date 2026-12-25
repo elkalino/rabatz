@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Koffer-Chaos im Grandhotel</title>
-<meta name="claude:search" content="Pixel-Art-Browserspiel für einen oder zwei Spieler. Ein Wüstenfuchs und ein Dachs durchsuchen im geteilten Bildschirm ein eingeschneites Alpenhotel nach vier Beutestücken, legen sich Fallen, liefern sich Kissenschlachten und fliehen mit der letzten Seilbahn. Mit Training, drei Computerstärken und sechs Leveln.">
+<meta name="claude:search" content="Pixel-Art-Browserspiel für einen oder zwei Spieler. Ein Wüstenfuchs und ein Dachs im Spionage-Look mit Trenchcoat und Hut durchsuchen im geteilten Bildschirm ein eingeschneites Alpenhotel nach vier Beutestücken, legen sich Fallen wie C4, Bärenfallen und Zeitbomben, liefern sich Kissenschlachten und fliehen mit der letzten Seilbahn. Mit Training, drei Computerstärken und sechs Leveln.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box}
@@ -77,12 +77,12 @@ const Store = {
    ========================================================================== */
 const LOOT = ['ruby', 'sheet', 'spoon', 'ticket'];
 const ITEM_NAME = { bag: 'REISETASCHE', ruby: 'RUBINBROSCHE', sheet: 'NOTENBLATT', spoon: 'GOLDLÖFFEL', ticket: 'SEILBAHNTICKET' };
-const TRAPS = ['cannon', 'soap', 'flour', 'glue', 'clock'];
-const TRAP_NAME = { cannon: 'KISSENKANONE', soap: 'SEIFENLAUGE', flour: 'MEHLSACK', glue: 'KLEBETEPPICH', clock: 'KUCKUCKSUHR' };
-const TRAP_HINT = { cannon: ': MÖBEL ODER TÜR', soap: ': BODEN', flour: ': TÜR', glue: ': MÖBEL ODER TÜR', clock: ': GANZER RAUM' };
-const ANTI_FOR = { cannon: 'umbrella', soap: 'towel', flour: 'hat', glue: 'powder' };
-const ANTI_NAME = { umbrella: 'REGENSCHIRM', towel: 'HANDTUCH', hat: 'KOCHMÜTZE', powder: 'PUDERDOSE' };
-const FIXTURE = { L: 'umbrella', S: 'towel', K: 'hat', U: 'powder' };   // feste Orte der Gegenmittel
+const TRAPS = ['c4', 'bear', 'anvil', 'mine', 'bomb'];
+const TRAP_NAME = { c4: 'C4-LADUNG', bear: 'BÄRENFALLE', anvil: 'AMBOSS', mine: 'TRETMINE', bomb: 'ZEITBOMBE' };
+const TRAP_HINT = { c4: ': MÖBEL ODER TÜR', bear: ': BODEN', anvil: ': TÜR', mine: ': MÖBEL ODER TÜR', bomb: ': GANZER RAUM' };
+const ANTI_FOR = { c4: 'cutter', bear: 'crowbar', anvil: 'helmet', mine: 'detector' };
+const ANTI_NAME = { cutter: 'DRAHTZANGE', crowbar: 'BRECHEISEN', helmet: 'STAHLHELM', detector: 'MINENSUCHER' };
+const FIXTURE = { L: 'cutter', S: 'crowbar', K: 'helmet', U: 'detector' };   // feste Orte der Gegenmittel
 const CLOCK_TIME = 12, HIT_TIME = 6, HIT_COST = 20, SEARCH_TIME = 1, LAY_TIME = .6;
 
 const ROOMS = {
@@ -326,7 +326,7 @@ class Game {
       case 'dodge': p.x += p.dodgeX * 130 * dt; p.y += p.dodgeY * 80 * dt; if (p.t >= .24) this.setState(p, 'free'); break;
       case 'lift': if (p.t >= 1.3) { const d = p.task; this.setState(p, 'free'); this.arrive(p, d); } break;
       case 'hit':
-        if (p.t < .9 && (p.hitType === 'cannon' || p.hitType === 'soap' || p.hitType === 'ko')) p.x -= p.dir * 42 * dt;
+        if (p.t < .9 && (p.hitType === 'c4' || p.hitType === 'mine' || p.hitType === 'ko')) p.x -= p.dir * 42 * dt;
         if (p.t >= HIT_TIME) { this.setState(p, 'free'); p.invul = 2.5; p.hits = 0; p.hitType = null; }
         break;
     }
@@ -391,7 +391,7 @@ class Game {
   }
   finishSearch(p) {
     const f = p.task; this.setState(p, 'free'); p.stats.searches++;
-    const trap = this.traps.list.find(t => t.type === 'cannon' && t.furn === f);
+    const trap = this.traps.list.find(t => t.type === 'c4' && t.furn === f);
     if (trap && p.invul <= 0) { this.traps.trigger(trap, p); return; }
     p.searched.add(f.id); const item = f.item;
     if (!item) { p.say('NICHTS GEFUNDEN', 1, '#b8bcd8'); Sound.play('empty'); this.puff(p.room, f.x, 34, 5, '#c8b8a0'); }
@@ -431,7 +431,7 @@ class Game {
     const o = this.other(p);
     if (by && by !== p) { if (type === 'ko') by.stats.ko++; else by.stats.trapHits++; }
     if (!o.out && o.state !== 'hit') { o.laugh = 2.2; Sound.play('laugh'); }
-    p.say({ cannon: 'KISSENKANONE! WUMMS!', soap: 'SEIFE! HUUUI!', flour: 'MEHLSACK! HATSCHI!', glue: 'FESTGEKLEBT!', clock: 'KUCKUCK! KUCKUCK!', ko: 'K. O.!' }[type] + ' -20 SEK.', 3, '#ff9a94');
+    p.say({ c4: 'C4! KAWUMM!', bear: 'BÄRENFALLE! AUTSCH!', anvil: 'AMBOSS! KLONK!', mine: 'TRETMINE! BUMM!', bomb: 'ZEITBOMBE! KABUMM!', ko: 'K. O.!' }[type] + ' -20 SEK.', 3, '#ff9a94');
     if (p.brain) p.brain.onHit(type);
     if (p.time <= 0) this.timeUp(p);
     return true;
@@ -471,7 +471,10 @@ class Game {
   pop(room, x, y, icon, viewer) { this.add({ kind: 'icon', room, x, y, vy: -9, icon, t: 1.5, viewer }); }
   puff(room, x, y, n, col) { for (let i = 0; i < n; i++) this.add({ kind: 'dot', room, x: x + (Math.random() - .5) * 14, y, vx: (Math.random() - .5) * 34, vy: -Math.random() * 26, g: 30, col, s: 1 + (Math.random() * 2 | 0), t: .5 + Math.random() * .5 }); }
   feathers(room, x, y, n) { for (let i = 0; i < n; i++) this.add({ kind: 'feather', room, x, y, vx: (Math.random() - .5) * 110, vy: -20 - Math.random() * 50, g: 60, t: 1 + Math.random() * 1.2, ph: Math.random() * 6 }); }
-  bubbles(room, x, y, n) { for (let i = 0; i < n; i++) this.add({ kind: 'bubble', room, x: x + (Math.random() - .5) * 24, y, vx: (Math.random() - .5) * 14, vy: -10 - Math.random() * 18, t: 1 + Math.random(), s: Math.random() < .4 ? 2 : 1 }); }
+  boom(room, x, y, s) {
+    this.add({ kind: 'boom', room, x, y, s, t: .8 });
+    for (let i = 0; i < s / 2; i++) this.add({ kind: 'dot', room, x, y, vx: (Math.random() - .5) * 190, vy: -30 - Math.random() * 90, g: 170, col: pick(['#ffce4a', '#ff8a3c', '#4a4458', '#2c2840']), s: 1 + (Math.random() * 2 | 0), t: .5 + Math.random() * .7 });
+  }
   text(room, x, y, text, col, t = 1.2) { this.add({ kind: 'text', room, x, y, vy: -8, text, col, t }); }
 }
 
@@ -483,8 +486,8 @@ class TrapSystem {
   /* Wo würde die gewählte Falle landen? null = hier nicht möglich */
   spot(p, type) {
     const room = this.g.map.rooms[p.room];
-    if (type === 'cannon' || type === 'glue') { const f = p.y <= 63 && room.furn.find(f => Math.abs(f.x - p.x) < 15); if (f) return { furn: f, x: f.x, y: 54 }; }
-    if (type === 'flour' || type === 'cannon' || type === 'glue') {   // Tür oder Treppe in Reichweite
+    if (type === 'c4' || type === 'mine') { const f = p.y <= 63 && room.furn.find(f => Math.abs(f.x - p.x) < 15); if (f) return { furn: f, x: f.x, y: 54 }; }
+    if (type === 'anvil' || type === 'c4' || type === 'mine') {   // Tür oder Treppe in Reichweite
       let best = null, bd = 30;
       for (const d of room.doors) {
         if (d.dir === 'lift') continue;
@@ -499,7 +502,7 @@ class TrapSystem {
     const type = TRAPS[p.sel];
     if (p.stock[p.sel] <= 0) { p.say('KEINE ' + TRAP_NAME[type] + ' MEHR!', 1.3); Sound.play('no'); return; }
     const s = this.spot(p, type);
-    if (!s) { p.say(type === 'flour' ? 'NUR AN TÜREN UND TREPPEN!' : 'NUR AN MÖBELN UND TÜREN!', 1.3); Sound.play('no'); return; }
+    if (!s) { p.say(type === 'anvil' ? 'NUR AN TÜREN UND TREPPEN!' : 'NUR AN MÖBELN UND TÜREN!', 1.3); Sound.play('no'); return; }
     this.g.setState(p, 'lay', type); Sound.play('lay');
   }
   finish(p) {
@@ -514,36 +517,36 @@ class TrapSystem {
   }
   inZone(t, p) {
     if (p.room !== t.room) return false;
-    if (t.type === 'soap') return ((p.x - t.x) / 9) ** 2 + ((p.y - t.y) / 6.5) ** 2 < 1;
+    if (t.type === 'bear') return ((p.x - t.x) / 9) ** 2 + ((p.y - t.y) / 6.5) ** 2 < 1;
     return Math.abs(p.x - t.x) < 12 && p.y < 60;
   }
   update(dt) {
     for (const t of [...this.list]) {
       if (t.edge) continue;                          // Türfallen löst Game.arrive aus
-      if (t.type === 'soap' || t.type === 'glue') {
+      if (t.type === 'bear' || t.type === 'mine') {
         if (!t.armed && !this.inZone(t, t.owner)) t.armed = true;
         for (const p of this.g.p) if (p.active && p.invul <= 0 && (t.armed || p !== t.owner) && this.inZone(t, p)) { this.trigger(t, p); break; }
-      } else if (t.type === 'clock') {
+      } else if (t.type === 'bomb') {
         const before = Math.ceil(t.t); t.t -= dt;
         if (Math.ceil(t.t) !== before && this.g.p.some(p => p.room === t.room)) Sound.play('tick');
-        if (t.t <= 0) this.cuckoo(t);
+        if (t.t <= 0) this.explode(t);
       }
     }
   }
   remove(t) { const i = this.list.indexOf(t); if (i >= 0) this.list.splice(i, 1); }
-  cuckoo(t) {
-    const g = this.g; this.remove(t); Sound.play('cuckoo');
-    g.add({ kind: 'cuckoo', room: t.room, x: clamp(t.x, 24, VW - 24), y: 22, t: 2.4 });
-    for (const p of g.p) if (p.room === t.room && p.invul <= 0) g.strike(p, 'clock', t.owner);
+  explode(t) {
+    const g = this.g; this.remove(t); Sound.play('bigboom');
+    for (const [dx, dy, s] of [[0, 0, 44], [-62, -6, 26], [60, 4, 28]]) g.boom(t.room, clamp(t.x + dx, 24, VW - 24), clamp(t.y - 12 + dy, 30, 66), s);
+    for (const p of g.p) if (p.room === t.room && p.invul <= 0) g.strike(p, 'bomb', t.owner);
   }
   trigger(t, p) {
     const g = this.g, x = p.x, y = p.y; this.remove(t);
     if (p.state !== 'free') g.cancel(p);
     const anti = ANTI_FOR[t.type];
-    if (t.type === 'cannon') { g.feathers(p.room, x, y - 14, 26); Sound.play('cannon'); }
-    if (t.type === 'soap') { g.bubbles(p.room, x, y, 14); Sound.play('slip'); }
-    if (t.type === 'flour') { g.add({ kind: 'sack', room: p.room, x, y: y - 44, vy: 70, g: 160, t: .32 }); g.puff(p.room, x, y - 20, 24, '#fff6e8'); Sound.play('flour'); }
-    if (t.type === 'glue') { g.puff(p.room, x, y, 8, '#e8b840'); Sound.play('glue'); }
+    if (t.type === 'c4') { g.boom(p.room, x, y - 14, 30); Sound.play('boom'); }
+    if (t.type === 'bear') { for (let i = 0; i < 10; i++) g.add({ kind: 'dot', room: p.room, x, y: y - 3, vx: (Math.random() - .5) * 90, vy: -20 - Math.random() * 40, g: 120, col: i % 2 ? '#ffe060' : '#fff', s: 1, t: .5 }); Sound.play('snap'); }
+    if (t.type === 'anvil') { g.add({ kind: 'anvil', room: p.room, x, y: y - 44, vy: 70, g: 160, t: .32 }); g.puff(p.room, x, y - 20, 14, '#c8b8a8'); Sound.play('anvil'); }
+    if (t.type === 'mine') { g.boom(p.room, x, y - 6, 24); g.puff(p.room, x, y - 4, 16, '#6a4c38'); Sound.play('boom'); }
     if (anti && p.anti === anti) {
       p.anti = null; p.invul = .8; p.stats.saved++; g.pop(p.room, x, y - 30, anti); g.text(p.room, x, y - 34, 'GERETTET!', '#a8f0e6');
       p.say(ANTI_NAME[anti] + ' HAT DICH GERETTET!', 2.4, '#a8f0e6'); Sound.play('saved'); return;
@@ -617,8 +620,8 @@ class Brain {
     if (goal.kind === 'search' && g.floor.some(i => i.room === me.room && me.canTake(i.item))) return true;
     return false;
   }
-  cost() {   // Wegkosten: eigene Türfallen und eigene tickende Uhren meiden
-    const { g, me } = this, careful = this.careless <= 0, clocks = this.own('clock'), foe = g.other(me);
+  cost() {   // Wegkosten: eigene Türfallen und eigene tickende Bomben meiden
+    const { g, me } = this, careful = this.careless <= 0, clocks = this.own('bomb'), foe = g.other(me);
     return (e, to) => (careful && this.ownDoor(e) ? 7 : 0) + (clocks.some(t => t.room === to) ? 6 : 0) + (this.shy > 0 && foe.active && foe.room === to ? 5 : 0);
   }
   choose() {
@@ -638,7 +641,7 @@ class Brain {
     /* bekannte Beute holen */
     for (const k of ['bag', ...LOOT]) { const m = this.memory[k]; if (m && me.canTake(k)) return m.furn ? { kind: 'search', f: m.furn, room: m.room, x: m.furn.x, y: 55 } : { kind: 'floor', it: m.floor, room: m.room, x: m.floor.x, y: m.floor.y }; }
     /* erkunden: nächstes noch nicht durchsuchtes Möbel */
-    const { dist } = map.search(me.room, this.cost()), own = [...this.own('cannon'), ...this.own('glue')];
+    const { dist } = map.search(me.room, this.cost()), own = [...this.own('c4'), ...this.own('mine')];
     let best = null, bc = Infinity;
     for (const f of map.furn) {
       if (this.done.has(f.id) || own.some(t => t.furn === f)) continue;
@@ -653,12 +656,12 @@ class Brain {
   }
   planTrap(f) {
     const { me, g } = this, room = g.map.rooms[me.room];
-    const opts = TRAPS.filter((t, i) => me.stock[i] > 0 && (t !== 'clock' || this.rnd() < .4) && !((t === 'cannon' || t === 'glue') && this.own(t).some(o => o.furn === f)));
+    const opts = TRAPS.filter((t, i) => me.stock[i] > 0 && (t !== 'bomb' || this.rnd() < .4) && !((t === 'c4' || t === 'mine') && this.own(t).some(o => o.furn === f)));
     if (!opts.length) return;
     const type = pick(opts, g.rnd);
     let x = me.x, y = me.y;
-    if (type === 'soap') { x = this.rnd(70, 165); y = this.rnd(62, 76); }
-    if (type === 'flour' || ((type === 'cannon' || type === 'glue') && this.rnd() < .4)) { const d = pick(room.doors.filter(d => d.dir !== 'lift' && !this.ownDoor(d.edge)), g.rnd); if (!d) return; x = d.x; y = d.y; }
+    if (type === 'bear') { x = this.rnd(70, 165); y = this.rnd(62, 76); }
+    if (type === 'anvil' || ((type === 'c4' || type === 'mine') && this.rnd() < .4)) { const d = pick(room.doors.filter(d => d.dir !== 'lift' && !this.ownDoor(d.edge)), g.rnd); if (!d) return; x = d.x; y = d.y; }
     this.goal = { kind: 'lay', type, room: me.room, x, y, age: 0 };
   }
   pursue(goal) {
@@ -684,7 +687,7 @@ class Brain {
         if (goal.laid || me.stock[i] <= 0) { this.goal = null; return; }
         if (this.key > 0) return; this.key = .14;
         if (me.sel !== i) inp.sel = true;
-        else { inp.lay = true; goal.laid = true; if (goal.type === 'clock') this.afterClock = true; }
+        else { inp.lay = true; goal.laid = true; if (goal.type === 'bomb') this.afterClock = true; }
         break;
       }
       case 'exit': inp.y = -1; break;
@@ -699,16 +702,16 @@ class Brain {
       if (d.dir === 'lift') inp.act = true; else { inp.x = 0; inp.y = d.dir === 'S' ? 1 : -1; }
     }
   }
-  /* läuft in der Raummitte, weicht eigenen Seifen- und Klebefallen aus */
+  /* läuft in der Raummitte, weicht eigenen Bärenfallen aus */
   walkTo(x, y, tx = 4, ty = 3) {
     const { me } = this, inp = me.inp, dx = x - me.x; let goalY = y;
     if (Math.abs(dx) > 18) goalY = LANE;
-    if (this.careless <= 0) for (const t of this.own('soap')) if (t.room === me.room && t.armed && Math.abs(t.x - me.x) < 30 && (dx === 0 || (t.x - me.x) * dx > -90) && Math.abs(goalY - t.y) < 11 && Math.abs(dx) > 4)
+    if (this.careless <= 0) for (const t of this.own('bear')) if (t.room === me.room && t.armed && Math.abs(t.x - me.x) < 30 && (dx === 0 || (t.x - me.x) * dx > -90) && Math.abs(goalY - t.y) < 11 && Math.abs(dx) > 4)
       goalY = t.y > LANE ? t.y - 13 : t.y + 13;
     const dy = goalY - me.y;
     if (Math.abs(dx) > tx && tx !== 999 || Math.abs(dx) > 14 && tx === 999) inp.x = Math.sign(dx);
     if (Math.abs(dy) > (Math.abs(dx) > 18 ? 3 : ty)) inp.y = Math.sign(dy) * Math.min(1, Math.abs(dy) / 3);
-    if (this.careless <= 0 && inp.x) for (const t of this.own('soap')) if (t.room === me.room && t.armed && Math.abs(t.y - me.y) < 9 && Math.abs(t.x - me.x) < 15 && (t.x - me.x) * inp.x > 0) inp.x = 0;   // erst seitlich ausweichen
+    if (this.careless <= 0 && inp.x) for (const t of this.own('bear')) if (t.room === me.room && t.armed && Math.abs(t.y - me.y) < 9 && Math.abs(t.x - me.x) < 15 && (t.x - me.x) * inp.x > 0) inp.x = 0;   // erst seitlich ausweichen
     return Math.abs(dx) <= tx && Math.abs(y - me.y) <= ty;
   }
   fight(dt) {
@@ -750,7 +753,7 @@ class Tutorial {
       [k('WASD: LAUF EIN WENIG HERUM.', 'STEUERKREIS: LAUF EIN WENIG HERUM.'), () => p.stats.walked > 90],
       ['GEH AN DIE WAND ZU EINEM MÖBEL UND DRÜCK ' + k('E.', 'SUCHEN.'), () => p.stats.searches > 0],
       [k('Q WÄHLT EINE FALLE, R LEGT SIE: AN MÖBELN, TÜREN ODER AUF DEM BODEN. NICHT SELBST HINEINLAUFEN!', 'FALLE WÄHLEN, DANN LEGEN: AN MÖBELN, TÜREN ODER AUF DEM BODEN. NICHT SELBST HINEINLAUFEN!'), () => p.stats.laid > 0],
-      ['HOL EIN GEGENMITTEL: SCHIRM (LOBBY), MÜTZE (KÜCHE), HANDTUCH (SPA) ODER PUDER (SUITE).', () => p.anti || p.stats.saved > 0],
+      ['HOL EIN GEGENMITTEL: DRAHTZANGE (LOBBY), STAHLHELM (KÜCHE), BRECHEISEN (SPA) ODER MINENSUCHER (SUITE).', () => p.anti || p.stats.saved > 0],
       ['FINDE DIE REISETASCHE. OHNE SIE TRÄGST DU NUR EIN BEUTESTÜCK.', () => p.bag],
       ['BRUNO KOMMT! ' + k('E', 'HAUEN') + ' = SCHLAGEN, ' + k('Q', 'WÄHLEN') + ' = AUSWEICHEN. 5 TREFFER = K. O.', () => p.stats.ko > 0],
       ['SAMMLE ALLE 4 BEUTESTÜCKE. GRÜNER PUNKT AUF DEM PLAN: RAUM FERTIG DURCHSUCHT.', () => p.complete],
@@ -828,11 +831,11 @@ const Sound = {
       lift: () => { T(110, 0, 1.2, 'sawtooth', .05, 180); T(1200, 0, .1, 'triangle', .15); }, liftEnd: () => T(1400, 0, .35, 'triangle', .2),
       swing: () => N(0, .1, .13, 1500), punch: () => { N(0, .12, .3, 500, 'lowpass'); T(180, 0, .09, 'triangle', .3, 80); }, dodge: () => T(400, 0, .12, 'triangle', .14, 900), fight: () => { T(330, 0, .1, 'square', .1); T(330, .13, .1, 'square', .1); T(494, .26, .2, 'square', .1); },
       ko: () => { T(700, 0, .5, 'triangle', .25, 90); N(.5, .2, .3, 300, 'lowpass'); },
-      cannon: () => { N(0, .4, .5, 350, 'lowpass'); T(120, 0, .3, 'triangle', .4, 40); T(500, .15, .6, 'triangle', .12, 1400); },
-      slip: () => { T(300, 0, .35, 'triangle', .22, 1500); T(1500, .35, .45, 'triangle', .2, 160); N(.8, .12, .3, 300, 'lowpass'); },
-      flour: () => { T(900, 0, .25, 'triangle', .16, 200); N(.26, .35, .4, 700, 'lowpass'); T(520, 1.1, .1, 'square', .08, 800); N(1.2, .15, .25, 2500); },
-      glue: () => { for (let i = 0; i < 4; i++) T(130, i * .22, .2, 'sawtooth', .13, 420); },
-      cuckoo: () => { for (let i = 0; i < 3; i++) { T(784, i * .5, .17, 'triangle', .3); T(622, i * .5 + .2, .25, 'triangle', .3); } },
+      boom: () => { N(0, .7, .8, 260, 'lowpass'); N(0, .12, .35, 2400); T(110, 0, .5, 'triangle', .5, 28); },
+      snap: () => { T(1800, 0, .06, 'square', .2, 500); N(.02, .1, .5, 2600); T(240, .04, .25, 'sawtooth', .14, 90); T(700, .3, .4, 'triangle', .2, 1300); },
+      anvil: () => { T(1300, 0, .28, 'triangle', .16, 260); N(.28, .2, .6, 300, 'lowpass'); for (const f of [410, 1010, 1730]) T(f, .29, .9, 'triangle', .16); },
+
+      bigboom: () => { N(0, 1.5, 1, 200, 'lowpass'); N(0, .25, .5, 1800); N(.18, .9, .6, 320, 'lowpass'); T(90, 0, 1, 'triangle', .6, 22); T(60, .2, .9, 'sawtooth', .16, 24); },
       laugh: () => { for (let i = 0; i < 6; i++) T(480 - i * 22, .5 + i * .11, .07, 'square', .09, 380 - i * 22); }, tick: () => T(1900, 0, .025, 'square', .07),
       blackout: () => { T(400, 0, .8, 'sawtooth', .13, 40); }, power: () => { T(80, 0, .4, 'sawtooth', .1, 400); },
       win: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => T(f, i * .12, .22, 'square', .13)), lose: () => [392, 370, 349, 311].forEach((f, i) => T(f, i * .28, .34, 'triangle', .28))
@@ -909,15 +912,15 @@ const ICON = {
   sheet: ['wwwwwww..', 'wggggww..', 'wwwwkkkk.', 'wggwkggk.', 'wwwwkwwk.', 'wggwkwwk.', 'wwkkkkkk.', 'wwkkkkkk.', 'wwwwwww..'],
   spoon: ['......yy.', '.....yyyy', '.....ywyy', '.....yyy.', '....oy...', '...oy....', '..oy.....', '.oy......', 'oy.......'],
   ticket: ['.........', 'llllllkll', 'lddddlkdl', 'llllllkll', 'lrwrwlkll', 'lwrwrlkdl', 'llllllkll', 'lddddlkll', '.........'],
-  cannon: ['.w....ww.', '...ww.www', '..wwww.w.', '....w...w', 'dddddd.w.', 'dlllldd..', 'dddddd...', '.kk.kk...', '.kk.kk...'],
-  soap: ['...ll....', '..lwl..l.', '..ll.....', '.....ll..', '.pppp....', 'pwppppp..', 'ppppppp.l', '.........', 'lllwlllll'],
-  flour: ['..bssb...', '...bb....', '..ssss...', '.swssss..', 'swssssss.', 'sskkkkss.', 'sskksskss', 'ssssssss.', '.ssssss..'],
-  glue: ['.........', '.vv...vv.', 'vyyv.vyyv', 'vyyyvyyyv', 'rrrrrrrrr', 'ryryryryr', 'rrrrrrrrr', 'w.w.w.w.w', '.........'],
-  clock: ['....b....', '...bbb...', '..bbbbb..', '.bbwwwbb.', '.bwwkwwb.', '.bwwkkwb.', '.bbwwwbb.', '..y...y..', '..o...o..'],
-  umbrella: ['....g....', '..rrrrr..', '.rrwrwrr.', 'rrwrrrwrr', 'r.r.g.r.r', '....g....', '....g....', '..g.g....', '..ggg....'],
-  towel: ['.wwwwwww.', '.ttttttt.', '.wwwwwww.', '.ttttttt.', '.ttttttt.', '.ttttttt.', '.wwwwwww.', '.ttttttt.', '.w.w.w.w.'],
-  hat: ['..wwwww..', '.wwwwwww.', 'wwwgwgwww', 'wwwgwgwww', '.wwgwgww.', '..wwwww..', '..ggggg..', '..wwwww..', '.........'],
-  powder: ['......pp.', '.....pppp', '......pp.', '.wwwwwww.', 'wppppppw.', '.wwwwww..', 'ppppppppp', 'pyppppypp', '.ppppppp.']
+  c4: ['...r...y.', '..r.r.y..', '.rr..yy..', 'sssssssss', 'skkkkkoss', 'skrkrkoss', 'skkkkkoss', 'sssssssss', 'bbbbbbbbb'],
+  bear: ['.........', 'g.......g', 'gw.w.w.wg', '.gwgwgwg.', '.g.....g.', 'ggg.o.ggg', 'g.gwowg.g', 'ggggggggg', '.........'],
+  anvil: ['.........', 'ggggggggg', 'gwwwwwwgg', '.gggggggg', '...ggggg.', '....ggg..', '...ggggg.', '..ggggggg', '..ggggggg'],
+  mine: ['.........', '....r....', '...rrr...', '..ggggg..', '.gwwgggg.', 'ggggggggg', 'gyygyygyy', '.ggggggg.', '.........'],
+  bomb: ['......yr.', '.....y...', '....g....', '..ddddd..', '.ddwwddd.', '.dwwdddd.', '.ddddddd.', '.ddddddd.', '..ddddd..'],
+  cutter: ['.g.....g.', '.gg...gg.', '..gg.gg..', '...ggg...', '....o....', '...r.r...', '..rr.rr..', '.rr...rr.', '.r.....r.'],
+  crowbar: ['.....rrr.', '....rr.rr', '....rr..r', '...rr....', '...rr....', '..rr.....', '..rr.....', 'rrr......', 'rr.......'],
+  helmet: ['.........', '..vvvvv..', '.vwwvvvv.', '.vwvvvvv.', 'vvvvvvvvv', 'vvvvvvvvv', '.b.....b.', '..b...b..', '...bbb...'],
+  detector: ['.......bb', '......bb.', '.....gg..', '.....gg..', '....gg...', '...gg....', '.ttttt...', 'ttwwwtt..', '.ttttt...'],
 };
 const iconCache = {};
 function icon(c, name, x, y, out = true) {
@@ -1019,10 +1022,10 @@ function roomPicture(g, room) {
     if (s.kind === 'exit') { q.r(x - 17, 9, 34, 37, '#d0a850'); q.r(x - 15, 11, 30, 35, '#16245a'); for (let k = 0; k < 30; k++) { const m = Math.round(8 + 5 * Math.sin(k * .35 + 1)); q.r(x - 15 + k, 46 - m, 1, m, '#d8e8f8'); q.r(x - 15 + k, 46 - m + 3, 1, m - 3, '#a8c0e0'); } q.l(x - 15, 17, x + 14, 13, '#0a1030'); q.b(x - 8, 20, 17, 14, '#d84850'); q.r(x - 6, 23, 5, 5, '#ffe490'); q.r(x + 1, 23, 5, 5, '#ffe490'); q.r(x, 15, 1, 5, '#0a1030'); q.r(x - 1, 11, 1, 35, '#d0a850'); q.r(x - 17, 0, 34, 9, '#28184a'); q.r(x - 17, 9, 34, 1, '#ffce4a'); text(c, 'SEILBAHN', x, 2, '#ffe490', .5); win.push({ x: x - 15, y: 11, w: 30, h: 28 }); }
     if (s.kind === 'fix') { const a = room.fix.anti; q.b(x - 8, 3, 16, 14, '#22305c'); q.r(x - 8, 3, 16, 1, '#35c4b8'); q.r(x - 8, 16, 16, 1, '#35c4b8'); icon(c, a, x - 4, 5);
       const f = new Brush(c, x, 52);
-      if (a === 'umbrella') { f.b(-7, -13, 14, 13, '#a87848'); f.r(-7, -9, 14, 1, '#ffce4a'); f.l(-4, -14, -6, -27, '#e0404a', 2); f.l(0, -14, 0, -29, '#4a88d8', 2); f.l(4, -14, 6, -26, '#ffce4a', 2); f.r(-8, -28, 3, 1, '#80502f'); f.r(-1, -31, 4, 2, '#80502f'); f.r(6, -28, 3, 1, '#80502f'); }
-      if (a === 'towel') { f.r(-12, -32, 24, 2, '#f0f4f4'); f.b(-11, -30, 10, 18, '#35c4b8'); f.r(-11, -16, 10, 2, '#fff'); f.b(1, -30, 10, 15, '#ff9a94'); f.r(1, -19, 10, 2, '#fff'); f.b(-12, -9, 24, 9, '#c89860'); f.e(-6, -11, 4, 2, '#fff6e0'); f.e(4, -11, 4, 2, '#8ae0d8'); }
-      if (a === 'hat') { f.r(-13, -32, 26, 2, '#80502f'); for (const k of [-8, 0, 8]) { f.e(k, -26, 3.6, 3, '#ffffff'); f.r(k - 2, -23, 5, 3, '#d0d8e0'); } f.b(-12, -12, 24, 12, '#c8b888'); f.r(-12, -13, 24, 2, '#f0e4c0'); f.r(-6, -7, 12, 1, '#80704a'); }
-      if (a === 'powder') { f.b(-13, -15, 26, 4, '#f0c8d0'); f.r(-12, -11, 2, 11, '#b88898'); f.r(10, -11, 2, 11, '#b88898'); f.e(0, -25, 7, 8, '#ffce4a'); f.e(0, -25, 5, 6, '#a8d0e8'); f.l(-2, -22, 2, -28, '#e8f8ff'); f.b(-11, -19, 7, 4, '#ff9aa0'); f.e(8, -17, 3, 2, '#fff0f0'); } }
+      if (a === 'cutter') { f.b(-12, -14, 24, 14, '#c23f4e'); f.b(-12, -17, 24, 4, '#e0606a'); f.r(-4, -20, 8, 1, '#9aa3b8'); f.r(-4, -20, 1, 3, '#9aa3b8'); f.r(3, -20, 1, 3, '#9aa3b8'); f.r(-9, -9, 18, 1, '#8a2434'); f.r(-2, -13, 4, 3, '#ffce4a'); f.l(-9, -18, -11, -25, '#ffce4a', 2); f.l(7, -18, 10, -26, '#4a88d8', 2); }
+      if (a === 'crowbar') { f.b(-12, -13, 24, 13, '#a87848'); f.r(-11, -9, 22, 1, '#6e4a2c'); f.r(-11, -5, 22, 1, '#6e4a2c'); f.l(-6, -14, 3, -29, '#e0404a', 2); f.l(3, -30, 8, -28, '#e0404a', 2); f.l(5, -14, -5, -25, '#9aa3b8', 2); f.r(-7, -28, 5, 4, '#9aa3b8'); }
+      if (a === 'helmet') { f.r(-13, -21, 26, 2, '#80502f'); for (const k of [-7, 6]) { f.e(k, -24, 5, 4, '#58905a'); f.r(k - 6, -23, 13, 2, '#3f6e46'); f.r(k - 2, -27, 2, 1, '#a8d8a0'); } f.b(-12, -12, 24, 12, '#5f7a4c'); f.r(-12, -7, 24, 1, '#3f5636'); f.r(-3, -9, 6, 3, '#ffce4a'); }
+      if (a === 'detector') { f.b(-13, -13, 26, 4, '#8a94a8'); f.r(-12, -9, 2, 9, '#5a6478'); f.r(10, -9, 2, 9, '#5a6478'); f.e(-6, -15, 5, 1.6, '#35c4b8'); f.l(-4, -16, 7, -31, '#c8d0e0', 2); f.b(2, -26, 5, 4, '#2a3468'); f.r(4, -25, 1, 1, '#ff5a50'); f.b(5, -18, 6, 5, '#3f6e46'); } }
   });
   /* Seitentüren und vordere Schwelle */
   for (const d of room.doors) {
@@ -1056,7 +1059,9 @@ const POSES = {
 };
 function paintFigure(q, who, P) {
   const cx = 20, sit = P.sit ? 4 : 0, y = sit + (P.b || 0), l = P.l || [0, 0], h = P.h || [0, 0], F = 37; // Fußlinie
+  const glasses = P.eyes === 'open' || P.eyes === 'sly';   // Sonnenbrille; bei Schreck, Schmerz und Lachen sieht man die Augen
   const eye = (x, ey) => {
+    if (glasses) return;
     const e = P.eyes; if (e === 'x') { q.r(x - 1, ey - 1, 1, 1, INK); q.r(x + 1, ey - 1, 1, 1, INK); q.r(x, ey, 1, 1, INK); q.r(x - 1, ey + 1, 1, 1, INK); q.r(x + 1, ey + 1, 1, 1, INK); }
     else if (e === 'shut') q.r(x - 1, ey + 1, 3, 1, INK); else if (e === 'happy') { q.r(x - 1, ey + 1, 1, 1, INK); q.r(x, ey, 1, 1, INK); q.r(x + 1, ey + 1, 1, 1, INK); }
     else if (e === 'wide') { q.r(x - 1, ey - 1, 3, 4, '#fff'); q.r(x, ey, 1, 2, INK); } else { q.r(x, ey, 2, e === 'sly' ? 2 : 3, INK); if (e !== 'sly') q.r(x, ey, 1, 1, '#fff'); else q.r(x - 1, ey - 1, 3, 1, INK); }
@@ -1064,33 +1069,37 @@ function paintFigure(q, who, P) {
   const pillow = (hx, hy) => { const s = P.pw; const px = s === 1 ? hx : s === 2 ? hx + 1 : hx, py = s === 1 ? hy : s === 2 ? hy - 4 : hy - 1; q.b(px, py, 10, 8, '#fff4dc'); q.r(px, py, 1, 1, '#d8c8a8'); q.r(px + 9, py + 7, 1, 1, '#d8c8a8'); q.r(px + 3, py + 2, 1, 4, '#8ab4e0'); q.r(px + 6, py + 2, 1, 4, '#8ab4e0'); };
   if (P.pw === 1) pillow(cx - 17, 17 + y);
   if (who === 0) {                                     /* --- Pip, Wüstenfuchs --- */
-    const fur = '#eebb74', dark = '#c98d4c', cream = '#fff0d4', tq = '#2fc4b6', tqd = '#1f9a94', pink = '#ff9c94';
+    const fur = '#eebb74', dark = '#c98d4c', cream = '#fff0d4', tq = '#25a79d', tqd = '#17736f', pink = '#ff9c94';
     q.e(cx - 8, 30 + y, 4, 2.6, dark); q.e(cx - 10, 28 + y, 3, 2.6, fur); q.e(cx - 12, 26 + y, 2, 2, '#6a4430');
     if (P.sit) { q.r(cx - 3 + l[0], F - 3, 6, 3, fur); q.r(cx + l[1], F - 2, 6, 2, fur); q.r(cx + 5 + l[1], F - 4, 2, 4, dark); }
     else { q.r(cx - 3 + l[0], F - 4 - h[0] + (P.b > 1 ? 1 : 0), 2, 4 - (P.b > 1 ? 1 : 0), dark); q.r(cx + 1 + l[1], F - 4 - h[1], 2, 4, fur); q.r(cx - 3 + l[0], F - 1 - h[0], 3, 1, '#7a4c30'); q.r(cx + 1 + l[1], F - 1 - h[1], 3, 1, '#7a4c30'); }
     const arm = (sx, a, c1) => { q.l(sx, 25 + y, sx + a[0], 25 + y + a[1], c1, 2); q.r(sx + a[0], 25 + y + a[1], 2, 2, fur); };
     if (!P.back) arm(cx - 4, P.a1, tqd);
-    q.r(cx - 4, 24 + y, 9, 9, tq); q.r(cx - 5, 26 + y, 11, 6, tq); q.r(cx - 5, 31 + y, 11, 2, tqd); q.r(cx - 4, 27 + y, 9, 1, '#a8f0e6'); q.r(cx - 3, 23 + y, 7, 2, '#7ae4d8');
+    /* türkiser Trenchcoat mit Kragen, Gürtel und Knöpfen */
+    q.r(cx - 4, 24 + y, 9, 9, tq); q.r(cx - 5, 26 + y, 11, 5, tq); q.r(cx - 6, 31 + y, 13, P.sit ? 2 : 4, tq); q.r(cx - 6, 32 + y + (P.sit ? 0 : 2), 13, 1, tqd); q.r(cx - 5, 29 + y, 11, 1, '#5a3420'); q.r(cx + 1, 29 + y, 2, 1, '#ffce4a');
+    if (!P.back) { q.r(cx + 1, 24 + y, 2, 5, '#fff0d4'); q.r(cx + 2, 24 + y, 1, 4, INK); q.l(cx - 2, 24 + y, cx, 27 + y, '#7ae4d8', 1); q.r(cx + 2, 31 + y, 1, 3, tqd); q.r(cx - 1, 31 + y, 1, 1, '#ffce4a'); } q.r(cx - 4, 23 + y, 9, 1, '#7ae4d8');
     /* riesige Ohren */
     const ear = (bx, tipx) => { for (let i = 0; i < 12; i++) { const m = bx + (tipx - bx) * i / 11, w = 3.6 * (1 - (i / 12) ** 1.7) + .4; q.r(Math.round(m - w), 15 + y - i, Math.round(w * 2), 1, fur); if (!P.back && w > 1.8) q.r(Math.round(m - w + 1.4), 15 + y - i, Math.max(1, Math.round(w * 2 - 3)), 1, pink); } };
     ear(cx - 5, cx - 11); ear(cx + 6, cx + 11);
     q.e(cx + .5, 18 + y, 7, 5, fur);
-    if (P.back) { q.r(cx - 1, 15 + y, 3, 1, dark); arm(cx - 5, P.a1, tq); arm(cx + 4, P.a2, tq); }
+    const hat = () => { q.r(cx - 3, 8 + y, 8, 5, '#20505a'); q.r(cx, 8 + y, 2, 1, '#143840'); q.r(cx - 3, 11 + y, 8, 2, '#7ae4d8'); q.r(cx - 7, 13 + y, 16, 2, '#20505a'); q.r(cx - 7, 13 + y, 16, 1, '#2f6e78'); };
+    hat();
+    if (P.back) { arm(cx - 5, P.a1, tq); arm(cx + 4, P.a2, tq); }
     else {
       q.e(cx + 4, 21 + y, 4, 2, cream); q.r(cx - 5, 20 + y, 3, 2, cream); q.r(cx + 7, 19 + y, 2, 2, INK);
-      eye(cx, 17 + y); eye(cx + 5, 17 + y); q.r(cx - 3, 20 + y, 2, 1, pink);
+      eye(cx, 17 + y); eye(cx + 5, 17 + y); if (glasses) { q.r(cx - 5, 16 + y, 13, 1, INK); q.r(cx - 1, 16 + y, 4, 3, INK); q.r(cx + 4, 16 + y, 4, 3, INK); q.r(cx, 17 + y, 1, 1, '#8ae0f0'); q.r(cx + 5, 17 + y, 1, 1, '#8ae0f0'); } q.r(cx - 3, 20 + y, 2, 1, pink);
       if (P.mouth === 'open') { q.r(cx + 3, 21 + y, 4, 2, '#8a2038'); q.r(cx + 4, 22 + y, 2, 1, pink); } else if (P.mouth === 'wavy') { q.r(cx + 3, 22 + y, 1, 1, INK); q.r(cx + 4, 21 + y, 2, 1, INK); q.r(cx + 6, 22 + y, 1, 1, INK); } else q.r(cx + 4, 22 + y, 3, 1, dark);
       arm(cx + 4, P.a2, tq); if (P.pw > 1) pillow(cx + 4 + P.a2[0], 25 + y + P.a2[1]);
     }
   } else {                                             /* --- Bruno, Dachs --- */
-    const robe = '#f0675a', rd = '#c24646', wh = '#f4f0e4', gr = '#5a5668', dk = '#2c2840', slip = '#6a8ae0';
-    const slipper = (x, yy) => { q.r(x, yy - 3, 5, 3, slip); q.r(x + 4, yy - 2, 2, 2, slip); q.r(x + 2, yy - 4, 2, 1, '#fff'); q.r(x, yy - 1, 6, 1, '#3c509c'); };
+    const robe = '#f0675a', rd = '#c24646', wh = '#f4f0e4', gr = '#5a5668', dk = '#2c2840', slip = '#3a3448';
+    const slipper = (x, yy) => { q.r(x, yy - 3, 5, 3, slip); q.r(x + 4, yy - 2, 2, 2, slip); q.r(x + 1, yy - 3, 2, 1, '#8a84a0'); q.r(x, yy - 1, 6, 1, INK); };   // Lackschuhe
     if (P.sit) { q.r(cx - 4 + l[0], F - 4, 6, 4, rd); slipper(cx + 2 + l[0], F); slipper(cx + 2 + l[1], F - 1); }
     else { slipper(cx - 7 + l[0], F - h[0]); slipper(cx + 1 + l[1], F - h[1]); }
     const arm = (sx, a, c1) => { q.l(sx, 24 + y, sx + a[0], 24 + y + a[1], c1, 3); q.r(sx + a[0], 24 + y + a[1], 3, 3, gr); };
     if (!P.back) arm(cx - 8, P.a1, rd);
-    q.e(cx, 28 + y, 9, 6.6, robe); q.r(cx - 8, 31 + y, 17, 3, robe); q.r(cx - 8, 33 + y, 17, 1, rd); q.r(cx - 9, 29 + y, 19, 2, '#ffe0c0');
-    if (!P.back) { q.l(cx - 2, 22 + y, cx + 2, 28 + y, '#ffc8b0', 2); q.l(cx + 6, 22 + y, cx + 3, 28 + y, '#ffc8b0', 2); q.r(cx + 2, 30 + y, 2, 4, '#ffe0c0'); }
+    q.e(cx, 28 + y, 9, 6.6, robe); q.r(cx - 9, 31 + y, 19, P.sit ? 2 : 4, robe); q.r(cx - 9, 32 + y + (P.sit ? 0 : 2), 19, 1, rd); q.r(cx - 9, 29 + y, 19, 2, '#4a2a30'); q.r(cx + 1, 29 + y, 3, 2, '#ffce4a');
+    if (!P.back) { q.r(cx + 1, 22 + y, 4, 7, '#fff0d4'); q.r(cx + 2, 23 + y, 2, 5, INK); q.l(cx - 2, 22 + y, cx + 1, 28 + y, '#ffa898', 2); q.l(cx + 6, 22 + y, cx + 4, 27 + y, '#ffa898', 1); q.r(cx + 2, 31 + y, 1, 4, rd); for (const k of [31, 33]) q.r(cx - 2, k + y, 1, 1, '#ffce4a'); }
     q.e(cx - 6, 13 + y, 1.6, 1.8, dk); q.r(cx - 7, 11 + y, 2, 1, wh); q.e(cx + 5, 12 + y, 1.4, 1.4, dk); q.r(cx + 5, 10 + y, 2, 1, wh);
     q.e(cx, 17 + y, 7.4, 5.4, P.back ? gr : wh);
     if (P.back) { q.r(cx - 1, 12 + y, 3, 10, wh); q.r(cx - 5, 12 + y, 3, 9, dk); q.r(cx + 3, 12 + y, 3, 9, dk); arm(cx - 9, P.a1, robe); arm(cx + 7, P.a2, robe); }
@@ -1099,7 +1108,8 @@ function paintFigure(q, who, P) {
       q.e(cx - 6, 18 + y, 2, 3.4, gr); q.e(cx + 7, 20 + y, 4.4, 2.2, wh);
       for (let i = 0; i < 12; i++) q.r(cx - 5 + i, 13 + y + Math.round(i * .5), 1, i > 8 ? 2 : 4, dk);
       for (let i = 0; i < 4; i++) q.r(cx + 5 + i, 13 + y + i, 1, 3, dk);
-      const ink = '#fff'; for (const [ex, ey] of [[cx, 17 + y], [cx + 6, 15 + y]]) { const e = P.eyes;
+      if (glasses) { q.r(cx - 5, 15 + y, 13, 1, INK); q.r(cx - 2, 15 + y, 5, 3, INK); q.r(cx + 4, 15 + y, 4, 3, INK); q.r(cx - 1, 16 + y, 2, 1, '#ffb0a0'); q.r(cx + 5, 16 + y, 1, 1, '#ffb0a0'); }
+      const ink = '#fff'; for (const [ex, ey] of glasses ? [] : [[cx, 17 + y], [cx + 6, 15 + y]]) { const e = P.eyes;
         if (e === 'x') { q.r(ex - 1, ey - 1, 1, 1, ink); q.r(ex + 1, ey - 1, 1, 1, ink); q.r(ex, ey, 1, 1, ink); q.r(ex - 1, ey + 1, 1, 1, ink); q.r(ex + 1, ey + 1, 1, 1, ink); }
         else if (e === 'shut') q.r(ex - 1, ey, 3, 1, ink); else if (e === 'happy') { q.r(ex - 1, ey, 1, 1, ink); q.r(ex, ey - 1, 1, 1, ink); q.r(ex + 1, ey, 1, 1, ink); }
         else { q.r(ex, ey - 1, 2, e === 'sly' ? 1 : 2, ink); if (e !== 'sly') q.r(ex + 1, ey, 1, 1, '#5a88e0'); } }
@@ -1107,6 +1117,8 @@ function paintFigure(q, who, P) {
       if (P.mouth === 'open') q.r(cx + 4, 21 + y, 4, 2, '#8a2038'); else if (P.mouth === 'wavy') { q.r(cx + 3, 22 + y, 1, 1, INK); q.r(cx + 4, 21 + y, 2, 1, INK); q.r(cx + 6, 22 + y, 1, 1, INK); } else q.r(cx + 4, 22 + y, 4, 1, gr);
       arm(cx + 6, P.a2, robe); if (P.pw > 1) pillow(cx + 7 + P.a2[0], 25 + y + P.a2[1]);
     }
+    /* Schlapphut */
+    q.r(cx - 5, 6 + y, 11, 5, '#5c2a34'); q.r(cx - 1, 6 + y, 3, 1, '#3c1822'); q.r(cx - 5, 9 + y, 11, 2, '#ffce4a'); q.r(cx - 9, 11 + y, 19, 2, '#5c2a34'); q.r(cx - 9, 11 + y, 19, 1, '#7c3c48');
   }
 }
 const figCache = {};
@@ -1123,6 +1135,7 @@ function drawFigure(c, cv, x, y, dir, z = 0, rot = 0, sy = 1) {
   if (sy !== 1) c.drawImage(cv, -20, Math.round(-37 * sy), 44, Math.round(44 * sy)); else c.drawImage(cv, -20, -37);
   c.restore();
 }
+function drawAnvil(q, x, y) { q.r(x - 11, y - 11, 22, 7, INK); q.r(x - 6, y - 5, 13, 7, INK); q.r(x - 10, y - 10, 20, 5, '#7a849c'); q.r(x - 10, y - 10, 20, 1, '#c8d0e0'); q.r(x - 3, y - 5, 7, 4, '#5a6478'); q.r(x - 5, y - 1, 11, 2, '#7a849c'); }
 function drawPlayer(c, p, T) {
   if (p.state === 'lift') return;
   const w = p.i, q = new Brush(c), x = p.x, y = p.y; let pose = 'idle', f = Math.floor(T * 4 + w * 3) % 10, z = 0, rot = 0, sy = 1, tint = '', ox = 0;
@@ -1136,16 +1149,17 @@ function drawPlayer(c, p, T) {
     if (k === 'sleep') { pose = 'sleep'; f = 0; }
     else if (t < .9) {
       pose = 'shock'; f = Math.floor(t * 14) % 2;
-      if (k === 'cannon') { z = Math.sin(t / .9 * Math.PI) * 26; rot = Math.floor(t / .11) % 4; }
-      if (k === 'soap') { rot = Math.floor(t / .09) % 4; z = Math.sin(t / .9 * Math.PI) * 9; }
+      if (k === 'c4') { z = Math.sin(t / .9 * Math.PI) * 26; rot = Math.floor(t / .11) % 4; }
+      if (k === 'mine') { z = Math.sin(t / .9 * Math.PI) * 40; rot = Math.floor(t / .15) % 4; }
+      if (k === 'bear') z = Math.abs(Math.sin(t / .9 * Math.PI * 2)) * 18;
       if (k === 'ko') { z = Math.sin(t / .9 * Math.PI) * 14; rot = t > .45 ? 3 : 0; }
-      if (k === 'flour') sy = t < .3 ? 1 : .62 + Math.min(.38, (t - .3) * .7);
-      if (k === 'clock') { z = Math.abs(Math.sin(t * 14)) * 12; ox = Math.round(Math.sin(t * 60) * 2); }
+      if (k === 'anvil') sy = t < .3 ? 1 : .35;
+      if (k === 'bomb') { z = Math.sin(t / .9 * Math.PI) * 32; rot = Math.floor(t / .1) % 4; }
     }
-    if (k === 'glue' && t < 5) { pose = 'shock'; f = Math.floor(t * 7) % 2; sy = 1 + Math.abs(Math.sin(t * 5)) * .45; }
-    if (k === 'soap' && t >= .9 && t < 4.6) { pose = 'shock'; f = Math.floor(t * 6) % 2; rot = 3; z = -4; }
+    if (k === 'anvil' && t >= .9 && t < 2.6) { pose = 'shock'; f = 0; sy = .35 + .65 * clamp((t - 1.6), 0, 1); }
+    if (k === 'bear' && t >= .9 && t < 4.8) { pose = 'shock'; f = Math.floor(t * 6) % 2; z = Math.abs(Math.sin(t * 7)) * 7; ox = Math.round(Math.sin(t * 2.2) * 6); }
     if (t > 5.2 && k !== 'sleep') { pose = 'flinch'; f = 0; ox = Math.round(Math.sin(t * 40)); }
-    if (k === 'flour' && t > .3) tint = '#fff'; if (k === 'cannon' && t > .5 && t < 4.5) tint = '';
+    if ((k === 'c4' || k === 'mine' || k === 'bomb') && t > .06 && t < 5.2) tint = '#1c1826';   // verrußt
   }
   else if (p.cheer > 0) { pose = 'cheer'; f = Math.floor(T * 7) % 2; z = Math.abs(Math.sin(T * 11)) * 5; }
   else if (p.laugh > 0 && !p.moving) { pose = 'laugh'; f = Math.floor(T * 9) % 2; }
@@ -1155,11 +1169,11 @@ function drawPlayer(c, p, T) {
   if (!(p.invul > 0 && p.state !== 'hit' && Math.floor(T * 14) % 3 === 0)) drawFigure(c, figure(w, pose, f, tint), x + ox, y, p.dir, z, rot, sy);
   if (p.state === 'hit') {                             // Beiwerk der Treffer
     const t = p.t, k = p.hitType;
-    if (k === 'glue') { q.r(x - 12, y - 2, 24, 4, '#c23848'); for (let i = 0; i < 6; i++) q.r(x - 11 + i * 4, y - 1, 2, 2, '#ffce4a'); }
-    if (k === 'cannon' && t > .9) for (let i = 0; i < 7; i++) q.r(x - 8 + (i * 5) % 17, y - 24 + (i * 7) % 20, 3, 1, i % 2 ? '#fff' : '#ffe8c0');
-    if (k === 'flour' && t > .2 && t < 4.4) { q.b(x - 6, y - 37 + (t < .9 ? 8 : 4), 12, 8, '#e8c890'); q.r(x - 3, y - 34 + (t < .9 ? 8 : 4), 6, 1, '#a07848'); }
+    if (k === 'c4' || k === 'mine' || k === 'bomb') { if (t > .9 && t < 5.2) for (let i = 0; i < 3; i++) { const s = (t * .8 + i / 3) % 1; q.r(x - 8 + i * 7 + Math.sin(t * 3 + i) * 2, y - 26 - s * 16, s < .5 ? 3 : 2, 2, s < .6 ? '#7a7488' : '#a8a2b4'); } }
+    if (k === 'bear' && t < 5.4) { const bx = x + ox + p.dir * 3, by = y - Math.round(z); q.r(bx - 7, by - 2, 14, 3, INK); q.r(bx - 6, by - 1, 12, 1, '#9aa3b8'); for (let i = 0; i < 4; i++) { q.r(bx - 6 + i * 3.4, by - 6, 2, 4, INK); q.r(bx - 6 + i * 3.4, by - 5, 1, 3, '#e8ecf4'); } for (let i = 0; i < 4; i++) q.r(bx + p.dir * (8 + i * 3), by + (i % 2), 2, 1, '#9aa3b8'); }
+    if (k === 'anvil' && t > .2 && t < 1.7) drawAnvil(q, x, y - 13); else if (k === 'anvil' && t >= 1.7 && t < 5) { q.e(x - 1, y - 33, 4, 4, '#ff7a70'); q.r(x - 2, y - 36, 2, 1, '#ffd0c8'); }
     if (k === 'sleep') { const s = T % 2; text(c, 'Z', x + 9 + s * 3, y - 32 - s * 6, '#a8dcff'); text(c, 'Z', x + 14, y - 42 - s * 4, '#a8dcff'); }
-    else if (t > .9 && t < 5.4) for (let i = 0; i < 4; i++) { const a = T * 4 + i * Math.PI / 2, sx = Math.round(x + Math.cos(a) * 12), yy = Math.round(y - 32 + Math.sin(a) * 3); if (k === 'clock') { q.r(sx - 1, yy, 3, 2, '#58b0f0'); q.r(sx + 2, yy, 1, 1, '#ffce4a'); q.r(sx - 1, yy - (Math.floor(T * 8 + i) % 2), 2, 1, '#a8dcff'); } else { q.r(sx - 1, yy, 3, 1, '#ffe060'); q.r(sx, yy - 1, 1, 3, '#ffe060'); } }
+    else if (t > .9 && t < 5.4) for (let i = 0; i < 4; i++) { const a = T * 4 + i * Math.PI / 2, sx = Math.round(x + Math.cos(a) * 12), yy = Math.round(y - 32 + Math.sin(a) * 3); q.r(sx - 1, yy, 3, 1, '#ffe060'); q.r(sx, yy - 1, 1, 3, '#ffe060'); }
   }
 }
 
@@ -1170,7 +1184,9 @@ const PCOL = ['#35c4b8', '#f0675a'];
 const darkCv = newCanvas(VW, VH), darkC = darkCv.getContext('2d');
 function renderHalf(g, p, oy, T) {
   const c = ctx, room = g.map.rooms[p.room], pic = roomPicture(g, room), q = new Brush(c);
-  c.save(); c.beginPath(); c.rect(0, oy, VW, VH); c.clip(); c.translate(0, oy);
+  c.save(); c.beginPath(); c.rect(0, oy, VW, VH); c.clip();
+  const quake = g.fx.reduce((m, f) => f.kind === 'boom' && f.room === p.room && f.t0 - f.t < .4 ? Math.max(m, f.s) : m, 0);   // Bildwackeln bei Explosionen
+  c.translate(quake ? Math.round(Math.sin(T * 70) * quake / 14) : 0, oy + (quake ? Math.round(Math.cos(T * 57) * quake / 18) : 0));
   c.drawImage(pic.cv, 0, 0);
   for (const w of pic.win) for (let i = 0; i < 7; i++) { const r = hash(i * 13 + w.x), yy = (T * (7 + r * 9) + r * 90) % w.h, xx = (r * 53 + Math.sin(T * .8 + i) * 2 + w.w) % w.w; q.r(w.x + Math.floor(xx), w.y + Math.floor(yy), 1, 1, i % 3 ? '#c8d8f8' : '#fff'); }
   for (const f of room.furn) { const j = f.shake > 0 ? Math.floor(T * 24) % 2 : 0; c.drawImage(furnSprite(f.name), f.x - 17 + j, 12 + (f.shake > 0 && j ? -1 : 0)); if (p.searched.has(f.id)) q.r(f.x - 1, 53, 2, 1, '#8af08a'); }
@@ -1190,10 +1206,13 @@ function renderHalf(g, p, oy, T) {
     if (f.room !== p.room || (f.viewer !== undefined && f.viewer !== p.i)) continue; const x = Math.round(f.x), y = Math.round(f.y);
     if (f.kind === 'icon') icon(c, f.icon, x - 4, y - 5); else if (f.kind === 'dot') q.r(x, y, f.s, f.s, f.col);
     else if (f.kind === 'feather') { const s = Math.sin(f.t * 8 + f.ph); q.r(x + s * 2, y, s > 0 ? 3 : 2, 1, '#fff8ec'); q.r(x + s * 2 + 1, y + 1, 1, 1, '#d8d0e0'); }
-    else if (f.kind === 'bubble') { if (f.s === 1) q.r(x, y, 1, 1, '#d8f4ff'); else { q.r(x, y - 1, 2, 1, '#c8ecff'); q.r(x, y + 2, 2, 1, '#c8ecff'); q.r(x - 1, y, 1, 2, '#c8ecff'); q.r(x + 2, y, 1, 2, '#fff'); } }
     else if (f.kind === 'text') text(c, f.text, x, y, f.col, .5, 1, true);
-    else if (f.kind === 'sack') { q.b(x - 6, y - 4, 12, 9, '#e8c890'); q.r(x - 2, y - 6, 4, 2, '#a07848'); }
-    else if (f.kind === 'cuckoo') { const e = Math.abs(Math.sin((2.4 - f.t) * 6)) * 13; q.b(x - 8, y - 16, 16, 18, '#8a5430'); q.l(x - 10, y - 14, x, y - 21, '#5a3420', 2); q.l(x, y - 21, x + 10, y - 14, '#5a3420', 2); q.r(x - 4, y - 12, 8, 7, INK); for (let i = 0; i < e; i += 2) q.r(x + i, y - 8, 1, 3, '#c8d0e0'); q.e(x + e, y - 8, 3, 3, '#58b0f0'); q.r(x + e + 3, y - 9, 3, 2, '#ffce4a'); q.r(x + e, y - 9, 1, 1, '#fff'); text(c, 'KUCKUCK!', clamp(x, 24, VW - 24), y + 8, '#ffe060', .5, 1, true); }
+    else if (f.kind === 'anvil') drawAnvil(q, x, y);
+    else if (f.kind === 'boom') {
+      const a = 1 - f.t / f.t0, R = f.s * Math.min(1, .35 + a * 2.2), h = f.s;
+      if (a < .5) { q.e(x, y, R, R * .75, '#3a2c3c'); q.e(x, y, R * .86, R * .64, '#e0502c'); q.e(x, y, R * .66, R * .5, '#ff9a3c'); q.e(x, y, R * .44, R * .33, a < .15 ? '#fff' : '#ffe060'); for (let i = 0; i < 8; i++) { const w = i * Math.PI / 4 + .3; q.l(x + Math.cos(w) * R * .8, y + Math.sin(w) * R * .6, x + Math.cos(w) * R * 1.2, y + Math.sin(w) * R * .9, '#ffce4a', 2); } }
+      else { const k = (a - .5) * 2; for (let i = 0; i < 6; i++) { const w = i * 1.05; q.e(Math.round(x + Math.cos(w) * h * .6), Math.round(y + Math.sin(w) * h * .4 - k * 12), h * .26 * (1 - k), h * .22 * (1 - k), i % 2 ? '#4a4458' : '#6a6478'); } }
+    }
   }
   for (const o of g.p) if (o.room === p.room) {
     const hy = o.y - 41;
@@ -1346,8 +1365,8 @@ const UI = {
   draw() {
     const T = this.T, q = new Brush(ctx), g = this.game;
     switch (this.screen) {
-      case 'title': titleScene(T); logo(10); drawFigure(ctx, figure(0, Math.floor(T / 3) % 2 ? 'laugh' : 'idle', Math.floor(T * 6) % 2), 60, 168, 1); drawFigure(ctx, figure(1, Math.floor(T / 3) % 2 ? 'idle' : 'laugh', Math.floor(T * 6) % 2), 260, 168, -1); icon(ctx, 'bag', 156, 158 + Math.round(Math.sin(T * 3)));
-        text(ctx, 'ZWEI DIEBE. EINE BEUTE. EINE LETZTE SEILBAHN.', 160, 149, INK, .5); if (Math.floor(T * 2) % 3) text(ctx, this.touch ? 'TIPPEN ZUM STARTEN' : 'BELIEBIGE TASTE DRÜCKEN', 160, 172, '#ffce4a', .5, 1, true); break;
+      case 'title': titleScene(T); logo(10); drawFigure(ctx, figure(0, Math.floor(T / 3) % 2 ? 'laugh' : 'idle', Math.floor(T * 6) % 2), 60, 168, 1); drawFigure(ctx, figure(1, Math.floor(T / 3) % 2 ? 'idle' : 'laugh', Math.floor(T * 6) % 2), 272, 168, -1); icon(ctx, 'bag', 156, 158 + Math.round(Math.sin(T * 3)));
+        text(ctx, 'ZWEI SPIONE. EINE BEUTE. EINE LETZTE SEILBAHN.', 160, 149, INK, .5); if (Math.floor(T * 2) % 3) text(ctx, this.touch ? 'TIPPEN ZUM STARTEN' : 'BELIEBIGE TASTE DRÜCKEN', 160, 172, '#ffce4a', .5, 1, true); break;
       case 'menu': case 'diff': titleScene(T, .45); logo(8); drawFigure(ctx, figure(0, 'idle', Math.floor(T * 4) % 10), 44, 168, 1); drawFigure(ctx, figure(1, 'idle', Math.floor(T * 4 + 4) % 10), 276, 168, -1);
         text(ctx, this.screen === 'diff' ? 'WIE GERISSEN IST BRUNO?' : 'WER ENTKOMMT MIT DER BEUTE?', 160, this.screen === 'diff' ? 68 : 62, '#ffe9b0', .5, 1, true); this.drawItems(); if (!this.touch) text(ctx, 'PFEILE + ENTER ODER MAUS    M = TON', 160, 171, '#a8b8e8', .5, 1, true); break;
       case 'levels': {
@@ -1369,8 +1388,8 @@ const UI = {
       q.r(16, 98, 288, 1, '#4a5a9a'); t('PIP', 100, 104, PCOL[0]); t('BRUNO (2 SPIELER)', 190, 104, PCOL[1]);
       [['LAUFEN', 'WASD', 'PFEILTASTEN'], ['SUCHEN / SCHLAGEN', 'E', 'ENTER'], ['FALLE WÄHLEN', 'Q', 'KOMMA'], ['FALLE LEGEN', 'R', 'PUNKT'], ['AUSWEICHEN IM KAMPF', 'Q', 'KOMMA']].forEach((r, i) => { t(r[0], 16, 114 + i * 8, '#a8b8e8'); t(r[1], 100, 114 + i * 8); t(r[2], 190, 114 + i * 8); }); t('ESC PAUSE, M TON', 250, 114, '#a8b8e8');
     } else if (this.page === 1) {
-      h('FALLEN UND GEGENMITTEL'); const D = { cannon: ['IN MÖBELN (BEIM SUCHEN) ODER IN TÜREN.', 'LOBBY'], soap: ['AUF DEM BODEN. TRIFFT, WER DRAUFTRITT.', 'SPA'], flour: ['ÜBER TÜREN UND TREPPEN.', 'KÜCHE'], glue: ['VOR MÖBELN ODER IN TÜREN.', 'SUITE'], clock: ['NACH 12 SEKUNDEN IM GANZEN RAUM!', ''] };
-      TRAPS.forEach((k, i) => { const y = 28 + i * 21; icon(ctx, k, 16, y + 2); t(TRAP_NAME[k], 32, y, '#ffce4a'); t(D[k][0], 32, y + 9); const a = ANTI_FOR[k]; if (a) { icon(ctx, a, 212, y + 2); t(ANTI_NAME[a], 228, y, '#a8f0e6'); t('HÄNGT IN: ' + D[k][1], 228, y + 9, '#a8b8e8'); } else t('KEIN GEGENMITTEL - RAUS DA!', 212, y + 4, '#ff9a94'); });
+      h('FALLEN UND GEGENMITTEL'); const D = { c4: ['IN MÖBELN (BEIM SUCHEN) ODER IN TÜREN.', 'LOBBY'], bear: ['AUF DEM BODEN. SCHNAPPT BEIM DRAUFTRETEN ZU.', 'SPA'], anvil: ['HÄNGT ÜBER TÜREN UND TREPPEN.', 'KÜCHE'], mine: ['VOR MÖBELN ODER IN TÜREN.', 'SUITE'], bomb: ['SPRENGT NACH 12 SEKUNDEN DEN GANZEN RAUM!', ''] };
+      TRAPS.forEach((k, i) => { const y = 28 + i * 21; icon(ctx, k, 16, y + 2); t(TRAP_NAME[k], 32, y, '#ffce4a'); t(D[k][0], 32, y + 9); const a = ANTI_FOR[k]; if (a) { icon(ctx, a, 212, y + 2); t(ANTI_NAME[a], 228, y, '#a8f0e6'); t('LIEGT IN: ' + D[k][1], 228, y + 9, '#a8b8e8'); } else t('KEIN GEGENMITTEL - RAUS DA!', 212, y + 4, '#ff9a94'); });
       t('DU TRÄGST NUR EIN GEGENMITTEL. ES WIRKT EINMAL UND VON SELBST.', 16, 136); t('FALLEN TREFFEN AUCH DICH. MERK DIR, WO DEINE LIEGEN!', 16, 146);
     } else {
       h('KAMPF UND HOTEL'); ['SEID IHR IM SELBEN RAUM, BEGINNT DIE KISSENSCHLACHT.', 'FÜNF TREFFER SCHICKEN DEN GEGNER K. O.', 'KEIN SUCHEN, KEINE FALLEN - ABER FLUCHT DURCH TÜREN GEHT.', '', 'TREPPEN VERBINDEN DIE ETAGEN (WEISSER PUNKT AUF DEM PLAN).', 'DER SPEISEAUFZUG IST EINE ABKÜRZUNG (BLAUER PUNKT).', 'BEI STROMAUSFALL SIEHST DU NUR DEINE NÄCHSTE UMGEBUNG.', 'BAUPLAN OBEN RECHTS: GELBE LÜCKEN SIND TÜREN.', 'L LOBBY (SEILBAHN), K KÜCHE, B BIBLIOTHEK, S SPA, U SUITE,', 'W WEINKELLER, G WINTERGARTEN.'].forEach((s, i) => t(s, 24, 28 + i * 10));
