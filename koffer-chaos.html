@@ -79,6 +79,7 @@ const LOOT = ['ruby', 'sheet', 'spoon', 'ticket'];
 const ITEM_NAME = { bag: 'REISETASCHE', ruby: 'RUBINBROSCHE', sheet: 'NOTENBLATT', spoon: 'GOLDLÖFFEL', ticket: 'SEILBAHNTICKET' };
 const TRAPS = ['cannon', 'soap', 'flour', 'glue', 'clock'];
 const TRAP_NAME = { cannon: 'KISSENKANONE', soap: 'SEIFENLAUGE', flour: 'MEHLSACK', glue: 'KLEBETEPPICH', clock: 'KUCKUCKSUHR' };
+const TRAP_HINT = { cannon: ': MÖBEL ODER TÜR', soap: ': BODEN', flour: ': TÜR', glue: ': MÖBEL ODER TÜR', clock: ': GANZER RAUM' };
 const ANTI_FOR = { cannon: 'umbrella', soap: 'towel', flour: 'hat', glue: 'powder' };
 const ANTI_NAME = { umbrella: 'REGENSCHIRM', towel: 'HANDTUCH', hat: 'KOCHMÜTZE', powder: 'PUDERDOSE' };
 const FIXTURE = { L: 'umbrella', S: 'towel', K: 'hat', U: 'powder' };   // feste Orte der Gegenmittel
@@ -307,7 +308,7 @@ class Game {
     switch (p.state) {
       case 'free': {
         if (inp.act) { if (fight) this.punch(p); else this.action(p); }
-        else if (inp.sel) { if (fight) this.dodge(p); else { p.sel = (p.sel + 1) % TRAPS.length; Sound.play('select'); } }
+        else if (inp.sel) { if (fight) this.dodge(p); else { p.sel = (p.sel + 1) % TRAPS.length; p.say(TRAP_NAME[TRAPS[p.sel]] + TRAP_HINT[TRAPS[p.sel]], 1.4, '#ffce4a'); Sound.play('select'); } }
         else if (inp.lay) { if (fight) this.dodge(p); else this.traps.begin(p); }
         if (p.state === 'free') this.move(p, dt);
         break;
@@ -482,8 +483,8 @@ class TrapSystem {
   /* Wo würde die gewählte Falle landen? null = hier nicht möglich */
   spot(p, type) {
     const room = this.g.map.rooms[p.room];
-    if (type === 'cannon' || type === 'glue') { const f = p.y <= 63 && room.furn.find(f => Math.abs(f.x - p.x) < 15); return f ? { furn: f, x: f.x, y: 54 } : null; }
-    if (type === 'flour') {
+    if (type === 'cannon' || type === 'glue') { const f = p.y <= 63 && room.furn.find(f => Math.abs(f.x - p.x) < 15); if (f) return { furn: f, x: f.x, y: 54 }; }
+    if (type === 'flour' || type === 'cannon' || type === 'glue') {   // Tür oder Treppe in Reichweite
       let best = null, bd = 30;
       for (const d of room.doors) {
         if (d.dir === 'lift') continue;
@@ -498,7 +499,7 @@ class TrapSystem {
     const type = TRAPS[p.sel];
     if (p.stock[p.sel] <= 0) { p.say('KEINE ' + TRAP_NAME[type] + ' MEHR!', 1.3); Sound.play('no'); return; }
     const s = this.spot(p, type);
-    if (!s) { p.say(type === 'flour' ? 'NUR AN TÜREN UND TREPPEN!' : 'NUR AN MÖBELN!', 1.3); Sound.play('no'); return; }
+    if (!s) { p.say(type === 'flour' ? 'NUR AN TÜREN UND TREPPEN!' : 'NUR AN MÖBELN UND TÜREN!', 1.3); Sound.play('no'); return; }
     this.g.setState(p, 'lay', type); Sound.play('lay');
   }
   finish(p) {
@@ -518,6 +519,7 @@ class TrapSystem {
   }
   update(dt) {
     for (const t of [...this.list]) {
+      if (t.edge) continue;                          // Türfallen löst Game.arrive aus
       if (t.type === 'soap' || t.type === 'glue') {
         if (!t.armed && !this.inZone(t, t.owner)) t.armed = true;
         for (const p of this.g.p) if (p.active && p.invul <= 0 && (t.armed || p !== t.owner) && this.inZone(t, p)) { this.trigger(t, p); break; }
@@ -569,6 +571,7 @@ class Brain {
   }
   rnd(a = 0, b = 1) { return a + this.g.rnd() * (b - a); }
   own(type) { return this.g.traps.list.filter(t => t.owner === this.me && t.type === type); }
+  ownDoor(edge) { return this.g.traps.list.some(t => t.owner === this.me && t.edge === edge); }
   /* Rückmeldungen aus dem Spiel */
   onSearch(f, item) {
     this.done.add(f.id); this.lastFurn = f;
@@ -614,9 +617,9 @@ class Brain {
     if (goal.kind === 'search' && g.floor.some(i => i.room === me.room && me.canTake(i.item))) return true;
     return false;
   }
-  cost() {   // Wegkosten: eigene Mehlsäcke und eigene tickende Uhren meiden
-    const { g, me } = this, flour = this.careless > 0 ? [] : this.own('flour'), clocks = this.own('clock'), foe = g.other(me);
-    return (e, to) => (flour.some(t => t.edge === e) ? 7 : 0) + (clocks.some(t => t.room === to) ? 6 : 0) + (this.shy > 0 && foe.active && foe.room === to ? 5 : 0);
+  cost() {   // Wegkosten: eigene Türfallen und eigene tickende Uhren meiden
+    const { g, me } = this, careful = this.careless <= 0, clocks = this.own('clock'), foe = g.other(me);
+    return (e, to) => (careful && this.ownDoor(e) ? 7 : 0) + (clocks.some(t => t.room === to) ? 6 : 0) + (this.shy > 0 && foe.active && foe.room === to ? 5 : 0);
   }
   choose() {
     const { g, me, s } = this, foe = g.other(me), map = g.map, room = map.rooms[me.room];
@@ -655,7 +658,7 @@ class Brain {
     const type = pick(opts, g.rnd);
     let x = me.x, y = me.y;
     if (type === 'soap') { x = this.rnd(70, 165); y = this.rnd(62, 76); }
-    if (type === 'flour') { const d = pick(room.doors.filter(d => d.dir !== 'lift' && !this.own('flour').some(t => t.edge === d.edge)), g.rnd); if (!d) return; x = d.x; y = d.y; }
+    if (type === 'flour' || ((type === 'cannon' || type === 'glue') && this.rnd() < .4)) { const d = pick(room.doors.filter(d => d.dir !== 'lift' && !this.ownDoor(d.edge)), g.rnd); if (!d) return; x = d.x; y = d.y; }
     this.goal = { kind: 'lay', type, room: me.room, x, y, age: 0 };
   }
   pursue(goal) {
@@ -746,11 +749,11 @@ class Tutorial {
     this.steps = [
       [k('WASD: LAUF EIN WENIG HERUM.', 'STEUERKREIS: LAUF EIN WENIG HERUM.'), () => p.stats.walked > 90],
       ['GEH AN DIE WAND ZU EINEM MÖBEL UND DRÜCK ' + k('E.', 'SUCHEN.'), () => p.stats.searches > 0],
-      [k('Q WÄHLT EINE FALLE, R LEGT SIE. PROBIER ES! ABER NICHT SELBST HINEINLAUFEN.', 'FALLE WÄHLEN, DANN LEGEN. NICHT SELBST HINEINLAUFEN!'), () => p.stats.laid > 0],
+      [k('Q WÄHLT EINE FALLE, R LEGT SIE: AN MÖBELN, TÜREN ODER AUF DEM BODEN. NICHT SELBST HINEINLAUFEN!', 'FALLE WÄHLEN, DANN LEGEN: AN MÖBELN, TÜREN ODER AUF DEM BODEN. NICHT SELBST HINEINLAUFEN!'), () => p.stats.laid > 0],
       ['HOL EIN GEGENMITTEL: SCHIRM (LOBBY), MÜTZE (KÜCHE), HANDTUCH (SPA) ODER PUDER (SUITE).', () => p.anti || p.stats.saved > 0],
       ['FINDE DIE REISETASCHE. OHNE SIE TRÄGST DU NUR EIN BEUTESTÜCK.', () => p.bag],
       ['BRUNO KOMMT! ' + k('E', 'HAUEN') + ' = SCHLAGEN, ' + k('Q', 'WÄHLEN') + ' = AUSWEICHEN. 5 TREFFER = K. O.', () => p.stats.ko > 0],
-      ['SAMMLE ALLE 4 BEUTESTÜCKE. GRÜNE PUNKTE AUF DER KARTE: RAUM FERTIG DURCHSUCHT.', () => p.complete],
+      ['SAMMLE ALLE 4 BEUTESTÜCKE. GRÜNER PUNKT AUF DEM PLAN: RAUM FERTIG DURCHSUCHT.', () => p.complete],
       ['ALLES DA! GEH IN DER LOBBY DURCH DAS TOR ZUR SEILBAHN.', () => false]
     ];
   }
@@ -1210,36 +1213,53 @@ function renderHalf(g, p, oy, T) {
   if (p.enter > 0) { c.globalAlpha = clamp(p.enter / .22, 0, 1); q.r(0, 0, VW, VH, '#0a0818'); c.globalAlpha = 1; }
   if (p.roomT > 0) { const n = ROOMS[room.type].name + (g.map.floors > 1 ? '  ' + (room.f ? '1. STOCK' : 'ERDGESCHOSS') : ''), w = textW(n) + 8; q.r(0, 0, w, 9, '#17122bdd'); text(c, n, 4, 2, '#ffe9b0'); }
   /* Meldezeile */
-  let line = p.msg ? p.msg.text : tg && !p.brain ? tg.label : '', col = p.msg ? p.msg.col : '#c8d0f0';
+  let hint = tg ? tg.label : '';
+  if (!tg && p.state === 'free' && !p.out && !p.brain && !g.inFight(p) && p.stock[p.sel] > 0) {   // Hinweis: hier geht eine Türfalle
+    const type = TRAPS[p.sel], sp = g.traps.spot(p, type);
+    if (sp && sp.edge) hint = 'TÜR: ' + (UI.touch ? '' : p.i && g.mode === 'duo' ? 'PUNKT = ' : 'R = ') + TRAP_NAME[type] + ' LEGEN';
+  }
+  let line = p.msg ? p.msg.text : !p.brain ? hint : '', col = p.msg ? p.msg.col : '#c8d0f0';
   if (g.tut && p.i === 0) { const L = wrap(g.tut.text, VW - 14), h = L.length * 8 + 3; const top = p.msg ? 0 : 0; q.r(0, top, VW, h, '#17122bee'); q.r(0, top + h, VW, 1, '#ffce4a'); L.forEach((s, i) => text(c, s, VW / 2, top + 3 + i * 8, '#ffe9b0', .5)); }
   if (line && !(g.tut && p.i === 1)) { const w = textW(line) + 10; q.r(116 - w / 2, VH - 11, w, 11, '#17122bdd'); text(c, line, 116, VH - 7, col, .5); }
   c.restore();
 }
 function renderPanel(g, p, oy, T) {
   const c = ctx, q = new Brush(c, VW, oy), w = W - VW;
-  q.r(0, 0, w, VH, '#1a1f42'); q.r(0, 0, 1, VH, '#0c0f26'); q.r(1, 0, w - 1, 1, PCOL[p.i]); q.r(1, 1, 1, VH - 1, shade(PCOL[p.i], -.45));
-  const tx = VW + 5; text(c, p.name, tx, oy + 6, PCOL[p.i]);
-  const low = p.time < 60 && !p.out; text(c, fmt(p.time), W - 4, oy + 3, low ? (Math.floor(T * 4) % 2 ? '#ff6a60' : '#ffd0c0') : '#fff6e0', 1, 2);
+  q.r(0, 0, w, VH, '#1a1f42'); q.r(0, 0, 1, VH, '#0c0f26');
+  renderPlan(g, p, oy, T);
+  q.r(1, 38, w - 1, 1, PCOL[p.i]); q.r(1, 39, 1, VH - 39, shade(PCOL[p.i], -.45));
+  text(c, p.name, VW + 5, oy + 44, PCOL[p.i]);
+  const low = p.time < 60 && !p.out; text(c, fmt(p.time), W - 4, oy + 41, low ? (Math.floor(T * 4) % 2 ? '#ff6a60' : '#ffd0c0') : '#fff6e0', 1, 2);
   /* Inventar */
-  const slot = (x, col) => { q.r(x, 15, 13, 13, col); q.r(x + 1, 16, 11, 11, '#10142e'); };
-  ['bag', ...LOOT].forEach((it, i) => { const x = 4 + i * 13; slot(x, i === 0 ? '#a8743c' : '#3a4478'); if (p.has(it)) icon(c, it, VW + x + 2, oy + 17); else { c.globalAlpha = .16; icon(c, it, VW + x + 2, oy + 17); c.globalAlpha = 1; } });
-  slot(72, '#35c4b8'); if (p.anti) icon(c, p.anti, VW + 74, oy + 17);
+  const slot = (x, col) => { q.r(x, 53, 13, 13, col); q.r(x + 1, 54, 11, 11, '#10142e'); };
+  ['bag', ...LOOT].forEach((it, i) => { const x = 4 + i * 13; slot(x, i === 0 ? '#a8743c' : '#3a4478'); if (!p.has(it)) c.globalAlpha = .16; icon(c, it, VW + x + 2, oy + 55); c.globalAlpha = 1; });
+  slot(72, '#35c4b8'); if (p.anti) icon(c, p.anti, VW + 74, oy + 55);
   /* Fallen */
-  TRAPS.forEach((t, i) => { const x = 4 + i * 16, on = p.sel === i, has = p.stock[i] > 0; q.r(x, 30, 16, 19, on ? '#ffce4a' : '#1a1f42'); q.r(x + 1, 31, 14, 17, on ? '#3a3566' : '#252b56'); c.globalAlpha = has ? 1 : .3; icon(c, t, VW + x + 3, oy + 32); text(c, '×' + p.stock[i], VW + x + 8, oy + 42, on ? '#fff6e0' : '#a8b0d8', .5); c.globalAlpha = 1; });
-  text(c, TRAP_NAME[TRAPS[p.sel]], tx, oy + 51, '#ffce4a');
-  /* Minikarte */
-  const M = g.map, top = 60, fw = M.floors > 1 ? 41 : 80, cw = Math.min(16, Math.floor(fw / M.cols)), chh = Math.min(9, Math.floor(27 / M.rowsN)), bx = 4 + Math.floor((fw - cw * M.cols) / 2);
-  const px = r => bx + r.f * 42 + r.cx * cw, py = r => top + r.cy * chh + Math.floor((27 - chh * M.rowsN) / 2);
-  if (M.floors > 1) q.r(44, top, 1, 26, '#3a4478');
-  for (const e of M.edges) if (e.kind === 'door') { const a = M.rooms[e.a], b = M.rooms[e.b]; if (a.cy === b.cy) q.r(px(a) + cw - 1, py(a) + (chh >> 1) - 1, 1, 2, '#8a94c8'); else q.r(px(a) + (cw >> 1) - 1, py(a) + chh - 1, 2, 1, '#8a94c8'); }
+  TRAPS.forEach((t, i) => { const x = 4 + i * 16, on = p.sel === i, has = p.stock[i] > 0; q.r(x, 68, 16, 19, on ? '#ffce4a' : '#1a1f42'); q.r(x + 1, 69, 14, 17, on ? '#3a3566' : '#252b56'); c.globalAlpha = has ? 1 : .3; icon(c, t, VW + x + 3, oy + 70); text(c, '×' + p.stock[i], VW + x + 8, oy + 80, on ? '#fff6e0' : '#a8b0d8', .5); c.globalAlpha = 1; });
+}
+/* Bauplan: Räume Wand an Wand mit Kennbuchstaben, Türen als gelbe Lücken */
+function renderPlan(g, p, oy, T) {
+  const c = ctx, q = new Brush(c, VW, oy), M = g.map, two = M.floors > 1, fw = two ? 43 : 86;
+  const cw = Math.min(18, Math.floor((fw - 2) / M.cols)), ch = Math.min(12, Math.floor(28 / M.rowsN)), line = '#a8c8ff';
+  q.r(1, 0, W - VW - 1, 38, '#17326c'); for (let x = 5; x < 88; x += 6) q.r(x, 0, 1, 38, '#1c3a7a'); for (let y = 4; y < 38; y += 6) q.r(1, y, 87, 1, '#1c3a7a');
+  const px = r => 2 + r.f * 43 + Math.floor((fw - 1 - cw * M.cols) / 2) + r.cx * cw, py = r => 8 + Math.floor((28 - ch * M.rowsN) / 2) + r.cy * ch;
+  if (two) { text(c, 'ERDGESCH.', VW + 23, oy + 2, line, .5); text(c, '1. STOCK', VW + 66, oy + 2, line, .5); q.r(44, 1, 1, 36, '#4a6ab0'); } else text(c, 'BAUPLAN', VW + 44, oy + 2, line, .5);
   for (const r of M.rooms) {
-    const x = px(r), y = py(r), col = ROOMS[r.type].map, seen = p.visited.has(r.id), rw = cw - 1, rh = chh - 1;
-    if (r.exit) q.r(x - 1, y - 1, rw + 2, rh + 2, Math.floor(T * 3) % 2 || !p.complete ? '#ffe060' : '#fff');
-    q.r(x, y, rw, rh, seen ? shade(col, -.15) : shade(col, -.62));
-    if (r.doors.some(d => d.dir === 'up' || d.dir === 'down')) q.r(x + rw - 1, y, 1, rh, '#fff6e0'); if (r.doors.some(d => d.dir === 'lift')) q.r(x, y, 1, rh, '#a8dcff');
-    if (r.furn.every(f => p.searched.has(f.id))) q.r(x + 1, y + rh - 2, 2, 2, '#8aff8a');
+    const x = px(r), y = py(r), col = ROOMS[r.type].map, seen = p.visited.has(r.id), here = r.id === p.room;
+    q.r(x, y, cw + 1, ch + 1, line); q.r(x + 1, y + 1, cw - 1, ch - 1, here ? shade(col, .35) : seen ? shade(col, -.15) : shade(col, -.62));
   }
-  for (const o of [g.other(p), p]) { const r = M.rooms[o.room]; if (o !== p || Math.floor(T * 5) % 4) { const x = px(r) + (cw >> 1) - 1 + (o.i ? 1 : -1), y = py(r) + (chh >> 1) - 1; q.r(x - 1, y - 1, 4, 4, INK); q.r(x, y, 2, 2, o.i ? '#ff8a7c' : '#6afff0'); } }
+  /* Aufenthaltsräume in Spielerfarbe rahmen, eigener Rahmen blinkt */
+  for (const o of [g.other(p), p]) { const r = M.rooms[o.room], x = px(r), y = py(r), f = o === p && Math.floor(T * 4) % 3 === 0 ? '#ffffff' : o.i ? '#ff6a58' : '#3affea'; q.r(x, y, cw + 1, 1, f); q.r(x, y + ch, cw + 1, 1, f); q.r(x, y, 1, ch + 1, f); q.r(x + cw, y, 1, ch + 1, f); }
+  for (const e of M.edges) if (e.kind === 'door') { const a = M.rooms[e.a], b = M.rooms[e.b]; if (a.cy === b.cy) q.r(px(b), py(b) + (ch >> 1) - 1, 1, 3, '#ffce4a'); else q.r(px(b) + (cw >> 1) - 1, py(b), 3, 1, '#ffce4a'); }
+  for (const r of M.rooms) {
+    const x = px(r), y = py(r), seen = p.visited.has(r.id);
+    if (r.exit) { const f = Math.floor(T * 3) % 2 && p.complete ? '#ffffff' : '#ff5a50'; for (const [i, j] of [[0, 0], [cw, 0], [0, ch], [cw, ch]]) { q.r(x + i - (i ? 1 : 0), y + j, 2, 1, f); q.r(x + i, y + j - (j ? 1 : 0), 1, 2, f); } }
+    text(c, r.type, VW + x + (cw >> 1) + 1, oy + y + (ch > 9 ? 3 : 2), seen ? INK : '#c8d8ff', .5);
+    if (r.doors.some(d => d.dir === 'up' || d.dir === 'down')) q.r(x + cw - 1, y + 1, 1, 2, '#ffffff');
+    if (r.doors.some(d => d.dir === 'lift')) q.r(x + 1, y + 1, 1, 2, '#5ad0ff');
+    if (r.furn.every(f => p.searched.has(f.id))) q.r(x + 1, y + ch - 2, 1, 2, '#6aff6a');
+  }
+  if (cw > 9) for (const o of [g.other(p), p]) { const r = M.rooms[o.room]; if (o !== p || Math.floor(T * 5) % 4) { const x = px(r) + (o.i ? cw - 3 : 1), y = py(r) + ch - 3; q.r(x, y, 3, 3, INK); q.r(x + (o.i ? 1 : 0), y + 1, 2, 2, o.i ? '#ff8a7c' : '#6afff0'); } }
 }
 function renderGame(g, T) {
   ctx.fillStyle = '#0a0818'; ctx.fillRect(0, 0, W, H);
@@ -1349,12 +1369,12 @@ const UI = {
       q.r(16, 98, 288, 1, '#4a5a9a'); t('PIP', 100, 104, PCOL[0]); t('BRUNO (2 SPIELER)', 190, 104, PCOL[1]);
       [['LAUFEN', 'WASD', 'PFEILTASTEN'], ['SUCHEN / SCHLAGEN', 'E', 'ENTER'], ['FALLE WÄHLEN', 'Q', 'KOMMA'], ['FALLE LEGEN', 'R', 'PUNKT'], ['AUSWEICHEN IM KAMPF', 'Q', 'KOMMA']].forEach((r, i) => { t(r[0], 16, 114 + i * 8, '#a8b8e8'); t(r[1], 100, 114 + i * 8); t(r[2], 190, 114 + i * 8); }); t('ESC PAUSE, M TON', 250, 114, '#a8b8e8');
     } else if (this.page === 1) {
-      h('FALLEN UND GEGENMITTEL'); const D = { cannon: ['IN MÖBELN. TRIFFT, WER DORT SUCHT.', 'LOBBY'], soap: ['AUF DEM BODEN. TRIFFT, WER DRAUFTRITT.', 'SPA'], flour: ['ÜBER TÜREN UND TREPPEN.', 'KÜCHE'], glue: ['VOR MÖBELN. TRIFFT, WER DAVORSTEHT.', 'SUITE'], clock: ['NACH 12 SEKUNDEN IM GANZEN RAUM!', ''] };
+      h('FALLEN UND GEGENMITTEL'); const D = { cannon: ['IN MÖBELN (BEIM SUCHEN) ODER IN TÜREN.', 'LOBBY'], soap: ['AUF DEM BODEN. TRIFFT, WER DRAUFTRITT.', 'SPA'], flour: ['ÜBER TÜREN UND TREPPEN.', 'KÜCHE'], glue: ['VOR MÖBELN ODER IN TÜREN.', 'SUITE'], clock: ['NACH 12 SEKUNDEN IM GANZEN RAUM!', ''] };
       TRAPS.forEach((k, i) => { const y = 28 + i * 21; icon(ctx, k, 16, y + 2); t(TRAP_NAME[k], 32, y, '#ffce4a'); t(D[k][0], 32, y + 9); const a = ANTI_FOR[k]; if (a) { icon(ctx, a, 212, y + 2); t(ANTI_NAME[a], 228, y, '#a8f0e6'); t('HÄNGT IN: ' + D[k][1], 228, y + 9, '#a8b8e8'); } else t('KEIN GEGENMITTEL - RAUS DA!', 212, y + 4, '#ff9a94'); });
       t('DU TRÄGST NUR EIN GEGENMITTEL. ES WIRKT EINMAL UND VON SELBST.', 16, 136); t('FALLEN TREFFEN AUCH DICH. MERK DIR, WO DEINE LIEGEN!', 16, 146);
     } else {
-      h('KAMPF UND HOTEL'); ['SEID IHR IM SELBEN RAUM, BEGINNT DIE KISSENSCHLACHT.', 'FÜNF TREFFER SCHICKEN DEN GEGNER K. O.', 'KEIN SUCHEN, KEINE FALLEN - ABER FLUCHT DURCH TÜREN GEHT.', '', 'TREPPEN VERBINDEN DIE ETAGEN (HELLER STRICH AUF DER KARTE).', 'DER SPEISEAUFZUG IST EINE ABKÜRZUNG (BLAUER STRICH).', 'BEI STROMAUSFALL SIEHST DU NUR DEINE NÄCHSTE UMGEBUNG.', '', 'GELB GERAHMT AUF DER KARTE: LOBBY MIT SEILBAHN.'].forEach((s, i) => t(s, 24, 34 + i * 10));
-      drawFigure(ctx, figure(0, 'punch', Math.floor(this.T * 3) % 3), 128, 157, 1); drawFigure(ctx, figure(1, Math.floor(this.T * 3) % 3 === 1 ? 'flinch' : 'idle', 0), 152, 157, -1);
+      h('KAMPF UND HOTEL'); ['SEID IHR IM SELBEN RAUM, BEGINNT DIE KISSENSCHLACHT.', 'FÜNF TREFFER SCHICKEN DEN GEGNER K. O.', 'KEIN SUCHEN, KEINE FALLEN - ABER FLUCHT DURCH TÜREN GEHT.', '', 'TREPPEN VERBINDEN DIE ETAGEN (WEISSER PUNKT AUF DEM PLAN).', 'DER SPEISEAUFZUG IST EINE ABKÜRZUNG (BLAUER PUNKT).', 'BEI STROMAUSFALL SIEHST DU NUR DEINE NÄCHSTE UMGEBUNG.', 'BAUPLAN OBEN RECHTS: GELBE LÜCKEN SIND TÜREN.', 'L LOBBY (SEILBAHN), K KÜCHE, B BIBLIOTHEK, S SPA, U SUITE,', 'W WEINKELLER, G WINTERGARTEN.'].forEach((s, i) => t(s, 24, 28 + i * 10));
+      drawFigure(ctx, figure(0, 'punch', Math.floor(this.T * 3) % 3), 250, 157, 1); drawFigure(ctx, figure(1, Math.floor(this.T * 3) % 3 === 1 ? 'flinch' : 'idle', 0), 274, 157, -1);
     }
   },
   drawResult(q) {
